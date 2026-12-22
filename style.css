@@ -36,7 +36,11 @@ svg .broken { fill: var(--red); }
 nav { display: flex; gap: 28px; }
 nav a { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; transition: color .15s; }
 nav a:hover, nav a[aria-current] { color: var(--text); }
-.bar p { margin-left: auto; color: var(--soft); }
+.bar p { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.tag { padding: 3px 12px; border-radius: 99px; background: var(--raised); }
+#agent { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
+#agent:hover { color: var(--text); }
+#agent.bad { color: var(--red-text); }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 12px; background: var(--raised); color: var(--text); font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color .15s, transform .15s; }
@@ -89,12 +93,14 @@ small { font-size: 15px; line-height: 21px; }
 .checks li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 16px; margin-bottom: 6px; border-radius: 12px; background: var(--panel); transition: background-color .25s; }
 .checks b { color: var(--soft); white-space: nowrap; }
 .checks .passed b { color: var(--text); }
-.checks .running { background: var(--red); color: var(--on-red); }
-.checks .running b { color: inherit; font-weight: 600; }
+.checks .running, .checks .failed { background: var(--red); color: var(--on-red); }
+.checks .running b, .checks .failed b { color: inherit; font-weight: 600; }
 .log li { display: grid; grid-template-columns: 84px 1fr; padding: 4px 0; }
 .log time { color: var(--soft); }
 
 .wave { grid-area: wave; margin-top: 18px; }
+.stale .stage, .stale #chart { opacity: .4; }
+.stale .stage { filter: grayscale(1); }
 .cap { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; color: var(--soft); }
 .cap b { color: var(--text); white-space: nowrap; }
 .cap .bad { color: var(--red-text); }
@@ -145,6 +151,17 @@ h3 { margin: 28px 0 8px; font-size: 18px; font-weight: 500; }
 .scenario .btn:hover { background: #dcdce0; }
 .scenario .btn:disabled { background: var(--raised); color: var(--soft); }
 
+.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.controls > div { display: flex; flex-direction: column; align-items: flex-start; padding: 24px 28px; border-radius: 20px; background: var(--panel); }
+.controls h2 { margin-bottom: 6px; }
+.controls .soft { margin-bottom: 20px; }
+.controls .btn, .controls .switch { margin-top: auto; }
+.switch { display: flex; align-items: center; gap: 14px; min-height: 48px; cursor: pointer; }
+.switch input { appearance: none; flex: none; position: relative; width: 52px; height: 30px; border-radius: 99px; background: #55555d; cursor: pointer; transition: background-color .15s; }
+.switch input::after { content: ""; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.switch input:checked { background: var(--red); }
+.switch input:checked::after { transform: translateX(22px); }
+
 .rules { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; }
 .rules > div { min-height: 400px; padding: 28px; border-radius: 20px; background: var(--panel); }
 .rules h2 { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -.03em; margin-bottom: 28px; }
@@ -166,7 +183,9 @@ h3 { margin: 28px 0 8px; font-size: 18px; font-weight: 500; }
   .overview { display: block; }
   .overview .title, main:not(.overview) .title { padding: 20px 0 24px; }
   #detail { margin: 14px 0 20px; }
-  .title .btn.primary { width: 100%; }
+  .title > .actions .btn { width: 100%; }
+  .bar p { gap: 10px; }
+  .tag { padding: 2px 9px; }
   .stage { min-height: 0; height: 430px; }
   .services { inset: 0; }
   .services button { padding: 6px 12px; }
@@ -176,7 +195,7 @@ h3 { margin: 28px 0 8px; font-size: 18px; font-weight: 500; }
   .steps { gap: 3px; }
   .steps li { justify-content: center; padding: 11px 2px; border-radius: 8px; font-size: 13px; }
   .steps span { display: none; }
-  .more, .split, .rules { grid-template-columns: minmax(0, 1fr); }
+  .more, .split, .rules, .controls { grid-template-columns: minmax(0, 1fr); }
   .rules > div { min-height: 0; }
   .rules h2 { margin-bottom: 12px; }
   #report { padding: 22px 18px 8px; }

@@ -129,10 +129,11 @@
     if (name === 'x') {
       const inc = state.last, arm = MARK.arms[cell.arm];
       let out = armGap(cell.arm) * 0.92;
-      if (inc && !inc.held && inc.scenario.service === cell.arm) {
-        const proven = inc.resolved ? 1 : inc.passed / inc.scenario.checks.length;
-        out = inc.step < 4 ? out : cell.order < proven ? 0 : 0.75 + cell.order * 0.5;
-        if (out && inc.step === 4) { x += Math.sin(t * 1.3 + i) * 0.09; y += Math.cos(t * 1.1 + i * 2) * 0.09; z += Math.sin(t + i * 3) * 0.2; }
+      if (inc && !stuck(inc) && inc.scenario.service === cell.arm) {
+        const checking = inc.status === 'verifying';
+        const proven = inc.status === 'resolved' ? 1 : inc.passed / inc.scenario.checks.length;
+        out = !checking && inc.status !== 'resolved' ? out : cell.order < proven ? 0 : 0.75 + cell.order * 0.5;
+        if (out && checking) { x += Math.sin(t * 1.3 + i) * 0.09; y += Math.cos(t * 1.1 + i * 2) * 0.09; z += Math.sin(t + i * 3) * 0.2; }
       }
       x += arm.out[0] * out; y += arm.out[1] * out; red = out ? 1 : 0;
     } else if (name === 'gear') {
