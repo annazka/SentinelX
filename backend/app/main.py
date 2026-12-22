@@ -1,0 +1,32 @@
+from fastapi import FastAPI
+
+from app.api.actions import router as actions_router
+from app.api.agents import router as agents_router
+from app.api.analysis import router as analysis_router
+from app.api.applications import router as applications_router
+from app.api.dispatch import router as dispatch_router
+from app.api.incidents import router as incidents_router
+from app.api.reports import router as reports_router
+from app.api.telemetry import router as telemetry_router
+
+app = FastAPI(
+    title="SentinelX API",
+    version="0.1.0",
+)
+
+app.include_router(applications_router)
+app.include_router(agents_router)
+app.include_router(telemetry_router)
+app.include_router(incidents_router)
+app.include_router(analysis_router)
+app.include_router(actions_router)
+app.include_router(dispatch_router)
+app.include_router(reports_router)
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "service": "SentinelX API",
+    }
