@@ -8,7 +8,7 @@ A dashboard for a self-healing security agent. It shows a failure being detected
 Open `index.html` in a browser. There is nothing to install.
 
 ## Try it
-1. **Simulate auth failure** on the Overview.
+1. **Simulate login failure** on the Overview.
 2. In **Sandbox**, choose **Stall payments**. The agent stops and waits for your approval.
 3. In **Incidents**, open a report and download it.
 
@@ -27,4 +27,4 @@ Open `index.html` in a browser. There is nothing to install.
 - `inc.step`: 0 detect, 1 diagnose, 2 contain, 3 repair, 4 verify, 5 finished
 - `inc.passed`: how many checks have passed
 
-Then call `render()`. Escape any text that comes from logs or AI before showing it, because the page inserts it as HTML.
+Then call `render()`. Wrap any new text from logs or AI in `esc()` before adding it to the page.

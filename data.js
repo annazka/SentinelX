@@ -9,6 +9,7 @@ const SERVICES = [
 const SCENARIOS = [
   {
     id: 'auth', service: 'auth', name: 'Authentication service crash', button: 'Crash auth',
+    down: 'Login is down.', closed: 'Private data is closed.', back: 'Login is back.',
     what: 'The login service stops answering.', risk: 'Critical', approval: false,
     cause: 'The auth process exited after running out of memory.',
     evidence: 'log: "FATAL heap out of memory" · health check: 3 failures in a row',
@@ -18,6 +19,7 @@ const SCENARIOS = [
   },
   {
     id: 'db', service: 'db', name: 'Database connection lost', button: 'Cut database',
+    down: 'The database is cut off.', closed: 'Writes are paused.', back: 'The database is back.',
     what: 'The app can no longer reach its database.', risk: 'High', approval: false,
     cause: 'The connection pool was exhausted by requests that never released connections.',
     evidence: 'log: "timeout acquiring connection" · open connections: 20 of 20',
@@ -27,6 +29,7 @@ const SCENARIOS = [
   },
   {
     id: 'payments', service: 'payments', name: 'Payment API timeout', button: 'Stall payments',
+    down: 'Payments are stalled.', closed: 'Checkout is closed.', back: 'Payments are back.',
     what: 'The outside payment provider stops responding.', risk: 'High', approval: true,
     cause: 'The payment provider is not answering within 5 seconds.',
     evidence: 'log: "upstream timeout 5000ms" · 12 requests in a row',
