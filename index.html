@@ -4,73 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070708">
+<meta name="description" content="SentinelX watches a small shop, closes what is at risk when a service fails, and proves the repair before reopening it.">
 <title>SentinelX · Incident dashboard</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
-  <strong>SentinelX</strong>
+  <a class="logo" href="#overview" aria-label="SentinelX, overview">Sentinel<svg viewBox="24 32 208 192" aria-hidden="true"><path d="M24 32H96L232 224ZM24 224H96L141 160.4 117 138.2ZM232 32 173 115.3 160.6 97.9Z"/></svg></a>
   <nav aria-label="Views">
     <a href="#overview">Overview</a>
     <a href="#incidents">Incidents</a>
     <a href="#sandbox">Sandbox</a>
     <a href="#policy">Policy</a>
   </nav>
-  <p>demo-shop, simulated agent</p>
+  <p>demo-shop, simulated</p>
 </header>
 
-<main>
+<main id="main">
   <div class="title">
-    <div>
-      <h1 id="page-title"></h1>
-      <p id="detail" role="status"></p>
-    </div>
+    <h1 id="page-title"></h1>
+    <p id="detail" role="status"></p>
     <button class="btn primary" id="run-main">Simulate login failure</button>
-  </div>
-
-  <div id="approval" class="approval" hidden>
-    <div><strong id="approval-title"></strong><p id="approval-text"></p></div>
-    <div class="actions">
-      <button class="btn" id="reject">Keep it blocked</button>
-      <button class="btn primary" id="approve">Approve action</button>
+    <div id="approval" class="approval" role="alert" hidden>
+      <strong id="approval-title"></strong>
+      <p>The policy does not let the agent change where payments are sent on its own.</p>
+      <div class="actions">
+        <button class="btn dark" id="approve">Approve</button>
+        <button class="btn" id="reject">Keep it closed</button>
+      </div>
     </div>
   </div>
 
-  <section data-view="overview">
-    <div class="path" id="services" role="group" aria-label="Checkout path. Select a service to see its response time"></div>
-    <ol class="steps" id="steps" aria-label="Agent progress"></ol>
-    <div class="cols">
-      <div><h2>What the agent did</h2><ol id="activity" class="log"></ol></div>
-      <div><h2>Proof before reopening</h2><div id="checks"></div></div>
-      <div><h2>Why it failed</h2><div id="cause"></div></div>
-      <div>
-        <h2>Response time</h2>
-        <p class="muted" id="chart-note"></p>
-        <svg id="chart" role="img" aria-label="Response time of the selected service"></svg>
-      </div>
+  <section class="stage" id="stage" data-view="overview" aria-label="Services">
+    <div id="flat" aria-hidden="true"></div>
+    <canvas id="x3d" aria-hidden="true"></canvas>
+    <p class="caption" id="caption"></p>
+    <div class="services" id="services" role="group" aria-label="Select a service to see its response time"></div>
+  </section>
+
+  <section class="panel" data-view="overview">
+    <div id="idle">
+      <h2>Break something</h2>
+      <div id="quick"></div>
+    </div>
+    <div id="working" hidden>
+      <h2>Proof before reopening</h2>
+      <ul id="checks" class="checks"></ul>
+      <h2>What the agent did</h2>
+      <ol id="activity" class="log"></ol>
     </div>
   </section>
 
-  <section data-view="incidents" hidden>
+  <section class="wave" data-view="overview" aria-label="Response time">
+    <div class="cap"><span id="chart-name"></span><b id="chart-now"></b></div>
+    <div id="chart" role="img"></div>
+  </section>
+
+  <ol class="steps" id="steps" data-view="overview" aria-label="Agent progress"></ol>
+
+  <section class="more" id="more" data-view="overview"></section>
+
+  <section class="split" data-view="incidents" hidden>
     <div id="history"></div>
-    <div id="report-panel" hidden>
-      <div class="report-head"><h2>Incident report</h2><button class="btn" id="download">Download .md</button></div>
-      <pre id="report"></pre>
-    </div>
+    <article id="report" aria-live="polite"></article>
   </section>
 
   <section data-view="sandbox" id="scenarios" hidden></section>
-
-  <section data-view="policy" hidden>
-    <table>
-      <thead><tr><th>Action</th><th>Rule</th></tr></thead>
-      <tbody id="rules"></tbody>
-    </table>
-  </section>
+  <section data-view="policy" id="rules" class="rules" hidden></section>
 </main>
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script src="x3d.js"></script>
 </body>
 </html>
