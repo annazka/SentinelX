@@ -21,14 +21,17 @@
     <a href="#sandbox">Sandbox</a>
     <a href="#policy">Policy</a>
   </nav>
-  <p>demo-shop, simulated</p>
+  <p><span class="tag">Simulation</span><a id="agent" href="#sandbox" role="status"></a></p>
 </header>
 
 <main id="main">
   <div class="title">
     <h1 id="page-title"></h1>
     <p id="detail" role="status"></p>
-    <button class="btn primary" id="run-main">Simulate login failure</button>
+    <div class="actions">
+      <button class="btn primary" id="reset-main" data-reset hidden>Reset sandbox</button>
+      <button class="btn primary" id="run-main"></button>
+    </div>
     <div id="approval" class="approval" role="alert" hidden>
       <strong id="approval-title"></strong>
       <p>The policy does not let the agent change where payments are sent on its own.</p>
@@ -74,6 +77,12 @@
   </section>
 
   <section data-view="sandbox" id="scenarios" hidden></section>
+  <section data-view="sandbox" class="controls" hidden>
+    <div><h2>Failed repair</h2><p class="soft">See what happens when a repair does not pass its tests.</p>
+      <label class="switch"><input type="checkbox" role="switch" id="fail-next"><span>Make the next repair fail</span></label></div>
+    <div><h2>Agent connection</h2><p class="soft">See the dashboard without live data from the agent.</p><button class="btn" id="connection"></button></div>
+    <div><h2>Start over</h2><p class="soft">Reopen every service. Your incident reports stay.</p><button class="btn" data-reset>Reset sandbox</button></div>
+  </section>
   <section data-view="policy" id="rules" class="rules" hidden></section>
 </main>
 <script src="data.js"></script>

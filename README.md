@@ -10,7 +10,9 @@ Open `index.html` in a browser. There is nothing to install. The 3D X loads thre
 ## Try it
 1. **Simulate login failure** on the Overview.
 2. In **Sandbox**, choose **Stall payments**. The agent stops and waits for your approval.
-3. In **Incidents**, open a report and download it.
+3. In **Sandbox**, turn on **Make the next repair fail** and run any failure. A test fails, the repair is rolled back and the service stays closed. **Reset sandbox** starts over.
+4. In **Sandbox**, choose **Disconnect agent** to see the dashboard without live data.
+5. In **Incidents**, open a report and download it.
 
 ## Files
 | File | What to change there |
@@ -30,8 +32,9 @@ While the agent works, the X turns into what is happening (`shapeNow` in `app.js
 `runScenario` in `app.js` plays an incident with timers. Replace those timers with events from the agent, and update:
 - `state.status[service]`: `ok`, `down` or `guard` (blocked safely)
 - `state.series[service]`: response times in ms, `null` when there is no response
-- `inc.step`: 0 detect, 1 diagnose, 2 contain, 3 repair, 4 verify, 5 finished
-- `inc.repairing`: `true` once the repair has started
+- `inc.status`: `detected`, `analyzing`, `containing`, `awaiting_approval`, `repairing`, `verifying`, `resolved`, `rejected` or `escalated`
+- `inc.failed`: `true` when a check has failed
+- `state.agent`: `online` and `lastSeen`, through `setAgent()`
 - `inc.passed`: how many checks have passed
 
 Then call `render()`. Wrap any new text from logs or AI in `esc()` before adding it to the page.
