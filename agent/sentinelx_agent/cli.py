@@ -5,6 +5,7 @@ import argparse
 import getpass
 import json
 import os
+import re
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,6 +21,35 @@ SOURCES = (
     "application", "auth", "database", "external_api", "resource_exhaustion",
     "sensitive_error_exposure", "transaction_corruption", "race_condition", "unhandled_exception",
 )
+
+AUTH_ERROR_HELP = {
+    "weak_password": "Password does not meet the account password requirements. Choose a stronger password.",
+    "user_already_exists": "This account already exists. Run sentinelx init without --signup.",
+    "email_exists": "This email is already registered. Run sentinelx init without --signup.",
+    "email_not_confirmed": "Confirm the account email before signing in.",
+    "email_address_not_authorized": "The project's email provider cannot send to this address.",
+    "over_email_send_rate_limit": "The project's confirmation email limit has been reached.",
+    "over_request_rate_limit": "Too many authentication requests. Wait before retrying.",
+    "invalid_credentials": "Check your account email and password.",
+    "signup_disabled": "New account registration is disabled.",
+    "validation_failed": "Check that your account email and password satisfy the registration requirements.",
+    "captcha_failed": "The authentication provider requires a valid CAPTCHA response.",
+}
+
+
+def explain_http_error(error: httpx.HTTPStatusError) -> str:
+    response = error.response
+    auth_request = response.request.url.path.startswith("/auth/v1/")
+    stage = "Account signup" if response.request.url.path == "/auth/v1/signup" else "Account sign-in" if auth_request else "API request"
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    code = data.get("error_code") or data.get("code") if isinstance(data, dict) else None
+    if not isinstance(code, str) or not re.fullmatch(r"[a-zA-Z0-9_]{1,80}", code):
+        code = None
+    help_text = AUTH_ERROR_HELP.get(code, "Check configuration and account.")
+    return f"{stage} failed (HTTP {response.status_code}{f', {code}' if code else ''}). {help_text}"
 
 
 def absolute_http_url(value: str) -> str:
@@ -195,7 +225,7 @@ def main() -> None:
                     print(f"{check.source}: HTTP {response.status_code}")
             print("Agent heartbeat and incident status: sentinelx dashboard")
     except httpx.HTTPStatusError as error:
-        parser.exit(1, f"Request failed (HTTP {error.response.status_code}). Check configuration and account.\n")
+        parser.exit(1, explain_http_error(error) + "\n")
     except (httpx.RequestError, ValueError, OSError, KeyError) as error:
         message = str(error) if isinstance(error, ValueError) else type(error).__name__
         parser.exit(1, f"SentinelX: {message}\n")
