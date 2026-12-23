@@ -24,6 +24,7 @@ out/
 .env.*
 !.env.example
 !.env.*.example
+.sentinelx-agent.sqlite
 
 # Logs and generated files
 *.log

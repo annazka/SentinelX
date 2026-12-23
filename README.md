@@ -2,7 +2,7 @@
 
 A dashboard for a self-healing security agent. It shows a failure being detected, diagnosed, contained, repaired and verified.
 
-**Status: simulation.** There is no real local agent or AI yet. Incidents, causes, checks and response times are scripted.
+**Dashboard status: simulation.** The dashboard still uses scripted incidents. A Python local agent, backend container setup, and isolated Docker sandbox are being added separately; dashboard integration is not included in this branch's Ahmad task.
 
 ## Run
 Open `index.html` in a browser. There is nothing to install.
@@ -28,3 +28,13 @@ Open `index.html` in a browser. There is nothing to install.
 - `inc.passed`: how many checks have passed
 
 Then call `render()`. Escape any text that comes from logs or AI before showing it, because the page inserts it as HTML.
+
+## Local agent and sandbox
+
+The Python agent and isolated Docker sandbox are documented in [agent/README.md](agent/README.md). Configure `backend/.env` from `backend/.env.example`; copy the application ID and sandbox token from `sandbox/.env.example` into a project-root `.env`; then set the agent ID and one-time agent token in `agent/.env`. Start the local backend, agent, and sandbox together with:
+
+```powershell
+docker compose -f docker-compose.sandbox.yml up --build
+```
+
+The backend API is bound to `127.0.0.1:8000`; sandbox control is bound to `127.0.0.1:8090`. The sandbox requires its configured bearer token for trigger, reset, status, and action-control requests. The three scenario IDs match the backend contract: `authentication_failure`, `database_failure`, and `external_api_failure`. Apply the SQL files in `backend/sql/` to the configured Supabase project before starting the stack.
