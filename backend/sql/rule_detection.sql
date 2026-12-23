@@ -24,6 +24,21 @@ as $$
         when p_source ~* '(^|[^a-z0-9])(external[_ -]?api|upstream|payments?|third[_ -]?party)([^a-z0-9]|$)'
             and p_message ~* '(timeout|timed out|503|502|504|service unavailable|connection refused|bad gateway|health check.*(returned HTTP 5[0-9]{2}|unavailable))'
             then 'external_api_failure'
+        when p_source ~* '^(system|resource|resource_exhaustion)$'
+            and p_message ~* '(health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable)|resource.*(exhaust|limit|quota)|out of memory|system metrics:.*(cpu_percent|memory_percent)=)'
+            then 'resource_exhaustion'
+        when p_source ~* '^(sensitive_error|sensitive_error_exposure|error_response)$'
+            and p_message ~* '(health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable)|stack trace|sensitive.*expos|debug response|error details disclosed)'
+            then 'sensitive_error_exposure'
+        when p_source ~* '^(transaction|transaction_corruption)$'
+            and p_message ~* '(health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable)|partial transaction|rollback failed|ledger.*inconsistent|integrity.*failed)'
+            then 'transaction_corruption'
+        when p_source ~* '^(race_condition|concurrency)$'
+            and p_message ~* '(health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable)|duplicate operation|race condition|idempotency.*(failed|violation))'
+            then 'race_condition'
+        when p_source ~* '^(unhandled_exception|exception|validation)$'
+            and p_message ~* '(health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable)|unhandled exception|exception.*(crash|not handled|leak)|missing.*(uncaught|crash|not handled|HTTP 5[0-9]{2}))'
+            then 'unhandled_exception'
         else null
     end;
 $$;
@@ -104,7 +119,7 @@ begin
 
     insert into public.incidents (application_id, agent_id, scenario, risk, evidence_event_ids)
     values (event_row.application_id, event_row.agent_id, failure_scenario,
-        case when failure_scenario = 'authentication_failure' then 'critical' else 'high' end,
+        case when failure_scenario in ('authentication_failure', 'sensitive_error_exposure', 'transaction_corruption') then 'critical' else 'high' end,
         matching_events)
     returning incident_id into active_incident_id;
 

@@ -44,6 +44,11 @@ begin
         when 'authentication_failure' then 'enable_fail_closed'
         when 'database_failure' then 'enter_database_limited_mode'
         when 'external_api_failure' then 'open_circuit_breaker'
+        when 'resource_exhaustion' then 'apply_resource_limits'
+        when 'sensitive_error_exposure' then 'enable_safe_error_handler'
+        when 'transaction_corruption' then 'rollback_failed_transaction'
+        when 'race_condition' then 'enforce_idempotency_guard'
+        when 'unhandled_exception' then 'enable_exception_validation'
     end;
 
     -- Recheck the policy and approval at the execution boundary.

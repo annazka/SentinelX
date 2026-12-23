@@ -59,7 +59,16 @@ services:
       SENTINELX_SANDBOX_CONTROL_URL: http://sentinelx-sandbox:8090
       SENTINELX_SANDBOX_CONTROL_TOKEN: ${SENTINELX_SANDBOX_CONTROL_TOKEN:?Set a sandbox control token in .env}
       SENTINELX_HEALTH_CHECKS_JSON: >-
-        [{"name":"auth","url":"http://sentinelx-sandbox:8090/health/authentication_failure","source":"auth"},{"name":"database","url":"http://sentinelx-sandbox:8090/health/database_failure","source":"database"},{"name":"external_api","url":"http://sentinelx-sandbox:8090/health/external_api_failure","source":"external_api"}]
+        [
+        {"name":"auth","url":"http://sentinelx-sandbox:8090/health/authentication_failure","source":"auth"},
+        {"name":"database","url":"http://sentinelx-sandbox:8090/health/database_failure","source":"database"},
+        {"name":"external_api","url":"http://sentinelx-sandbox:8090/health/external_api_failure","source":"external_api"},
+        {"name":"resource_exhaustion","url":"http://sentinelx-sandbox:8090/health/resource_exhaustion","source":"resource_exhaustion"},
+        {"name":"sensitive_error_exposure","url":"http://sentinelx-sandbox:8090/health/sensitive_error_exposure","source":"sensitive_error_exposure"},
+        {"name":"transaction_corruption","url":"http://sentinelx-sandbox:8090/health/transaction_corruption","source":"transaction_corruption"},
+        {"name":"race_condition","url":"http://sentinelx-sandbox:8090/health/race_condition","source":"race_condition"},
+        {"name":"unhandled_exception","url":"http://sentinelx-sandbox:8090/health/unhandled_exception","source":"unhandled_exception"}
+        ]
       SENTINELX_AGENT_STATE_PATH: /state/agent.sqlite
     depends_on:
       sentinelx-backend:

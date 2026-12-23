@@ -8,6 +8,11 @@ def main() -> None:
         "auth": "authentication_failure",
         "database": "database_failure",
         "external_api": "external_api_failure",
+        "resource_exhaustion": "resource_exhaustion",
+        "sensitive_error_exposure": "sensitive_error_exposure",
+        "transaction_corruption": "transaction_corruption",
+        "race_condition": "race_condition",
+        "unhandled_exception": "unhandled_exception",
     }
     for source, expected in scenarios.items():
         messages = (

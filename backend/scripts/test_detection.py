@@ -1,4 +1,4 @@
-"""Exercise all three detection rules against one disposable sandbox agent."""
+"""Exercise all eight detection rules against one disposable sandbox agent."""
 
 from datetime import datetime, timezone
 from getpass import getpass
@@ -17,6 +17,11 @@ SCENARIOS = (
     ("authentication_failure", "auth", "Authentication service timeout", "critical"),
     ("database_failure", "database", "Timeout acquiring connection", "high"),
     ("external_api_failure", "external_api", "Upstream API timeout: 503", "high"),
+    ("resource_exhaustion", "resource_exhaustion", "Health check resource_exhaustion returned HTTP 503", "high"),
+    ("sensitive_error_exposure", "sensitive_error_exposure", "Health check sensitive_error_exposure returned HTTP 503", "critical"),
+    ("transaction_corruption", "transaction_corruption", "Health check transaction_corruption returned HTTP 503", "critical"),
+    ("race_condition", "race_condition", "Health check race_condition returned HTTP 503", "high"),
+    ("unhandled_exception", "unhandled_exception", "Health check unhandled_exception returned HTTP 503", "high"),
 )
 
 
@@ -86,8 +91,8 @@ def main() -> None:
 
             incidents = expect(api.get("/api/v1/incidents", params={"application_id": application_id}, headers=user_headers), 200, "List incidents")
             detected = {incident["incident_id"] for incident in incidents if incident["agent_id"] == agent["agent_id"]}
-            if detected != set(incident_ids) or len(detected) != 3:
-                raise SystemExit("Expected exactly three incidents for the test agent.")
+            if detected != set(incident_ids) or len(detected) != len(SCENARIOS):
+                raise SystemExit(f"Expected exactly {len(SCENARIOS)} incidents for the test agent.")
         finally:
             expect(api.post(f"{agent_path}/{agent['agent_id']}/revoke", headers=user_headers), 200, "Revoke test agent")
 

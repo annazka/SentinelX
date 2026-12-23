@@ -14,6 +14,11 @@ SCENARIOS = {
     "1": ("authentication_failure", "enable_fail_closed"),
     "2": ("database_failure", "enter_database_limited_mode"),
     "3": ("external_api_failure", "open_circuit_breaker"),
+    "4": ("resource_exhaustion", "apply_resource_limits"),
+    "5": ("sensitive_error_exposure", "enable_safe_error_handler"),
+    "6": ("transaction_corruption", "rollback_failed_transaction"),
+    "7": ("race_condition", "enforce_idempotency_guard"),
+    "8": ("unhandled_exception", "enable_exception_validation"),
 }
 
 
@@ -120,9 +125,14 @@ def main():
     print("1. Authentication failure")
     print("2. Database failure")
     print("3. External API failure")
+    print("4. Resource exhaustion")
+    print("5. Sensitive error exposure")
+    print("6. Transaction corruption")
+    print("7. Race condition")
+    print("8. Unhandled exception / missing parameter")
     selection = input("Scenario [1]: ").strip() or "1"
     if selection not in SCENARIOS:
-        raise SystemExit("Select scenario 1, 2, or 3.")
+        raise SystemExit("Select a scenario from 1 to 8.")
     scenario, expected_action = SCENARIOS[selection]
 
     headers = {"Authorization": f"Bearer {session.access_token}"}
@@ -183,6 +193,8 @@ def main():
         if httpx.get(f"{sandbox_url}/health/{scenario}", timeout=5).status_code != 200:
             raise SystemExit("Sandbox health endpoint did not recover to HTTP 200.")
         print("Agent executor and verification: OK")
+        for check in verification["checks"]:
+            print(f"{check['category']}: {check['evidence']}")
         print("Sandbox health recovered: HTTP 200")
         print(f"Detection seconds: {report['metrics']['detection_seconds']}")
         print(f"Recovery seconds: {report['metrics']['recovery_seconds']}")

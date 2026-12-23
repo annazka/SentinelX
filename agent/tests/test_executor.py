@@ -9,6 +9,11 @@ class ExecutorValidationTests(unittest.TestCase):
             "enable_fail_closed",
             "enter_database_limited_mode",
             "open_circuit_breaker",
+            "apply_resource_limits",
+            "enable_safe_error_handler",
+            "rollback_failed_transaction",
+            "enforce_idempotency_guard",
+            "enable_exception_validation",
         })
 
     def test_verification_requires_both_functionality_and_security_checks(self):
@@ -22,7 +27,7 @@ class ExecutorValidationTests(unittest.TestCase):
 
     def test_invalid_action_deadline_is_expired(self):
         self.assertTrue(ActionExecutor._expired("not-a-timestamp"))
-        self.assertFalse(ActionExecutor._expired(None))
+        self.assertTrue(ActionExecutor._expired(None))
 
 
 if __name__ == "__main__":

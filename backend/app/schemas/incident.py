@@ -19,6 +19,11 @@ IncidentScenario = Literal[
     "authentication_failure",
     "database_failure",
     "external_api_failure",
+    "resource_exhaustion",
+    "sensitive_error_exposure",
+    "transaction_corruption",
+    "race_condition",
+    "unhandled_exception",
 ]
 
 

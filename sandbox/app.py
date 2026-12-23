@@ -9,13 +9,22 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from scenarios import apply_mitigation, initial_behavior, verify_scenario
 
 
-Scenario = Literal["authentication_failure", "database_failure", "external_api_failure"]
+Scenario = Literal[
+    "authentication_failure", "database_failure", "external_api_failure", "resource_exhaustion",
+    "sensitive_error_exposure", "transaction_corruption", "race_condition", "unhandled_exception",
+]
 ACTION_SCENARIOS = {
     "enable_fail_closed": "authentication_failure",
     "enter_database_limited_mode": "database_failure",
     "open_circuit_breaker": "external_api_failure",
+    "apply_resource_limits": "resource_exhaustion",
+    "enable_safe_error_handler": "sensitive_error_exposure",
+    "rollback_failed_transaction": "transaction_corruption",
+    "enforce_idempotency_guard": "race_condition",
+    "enable_exception_validation": "unhandled_exception",
 }
 APPLICATION_ID = os.getenv("SENTINELX_SANDBOX_APPLICATION_ID", "")
 CONTROL_TOKEN = os.getenv("SENTINELX_SANDBOX_CONTROL_TOKEN", "")
@@ -25,11 +34,8 @@ if not APPLICATION_ID or len(CONTROL_TOKEN) < 32:
 app = FastAPI(title="SentinelX Isolated Sandbox", version="0.1.0")
 bearer = HTTPBearer(auto_error=False)
 lock = RLock()
-state = {
-    "authentication_failure": {"failing": False, "mitigated": False},
-    "database_failure": {"failing": False, "mitigated": False},
-    "external_api_failure": {"failing": False, "mitigated": False},
-}
+state = {scenario: {"failing": False, "mitigated": False} for scenario in ACTION_SCENARIOS.values()}
+behaviors = {scenario: initial_behavior(scenario) for scenario in state}
 
 
 class TriggerRequest(BaseModel):
@@ -65,8 +71,15 @@ def health() -> dict[str, str]:
 def scenario_health(scenario: Scenario) -> dict[str, str | bool]:
     with lock:
         item = state[scenario]
-        if item["failing"] and not item["mitigated"]:
-            raise HTTPException(status_code=503, detail=f"{scenario} service unavailable")
+        checks = verify_scenario(scenario, item, behaviors[scenario])
+        if not all(check["passed"] for check in checks):
+            raise HTTPException(status_code=503, detail={
+                "scenario": scenario,
+                "failed_checks": [
+                    {"name": check["name"], "evidence": check["evidence"]}
+                    for check in checks if not check["passed"]
+                ],
+            })
         return {"status": "healthy", "scenario": scenario, "mitigated": item["mitigated"]}
 
 
@@ -75,6 +88,7 @@ def trigger(application_id: UUID, request: TriggerRequest) -> dict[str, object]:
     require_application(application_id)
     with lock:
         state[request.scenario] = {"failing": True, "mitigated": False}
+        behaviors[request.scenario] = initial_behavior(request.scenario, failing=True)
     return {"application_id": str(application_id), "scenario": request.scenario, "status": "triggered"}
 
 
@@ -86,6 +100,7 @@ def reset(application_id: UUID, request: ResetRequest | None = None) -> dict[str
         targets = [scenario] if scenario else list(state)
         for target in targets:
             state[target] = {"failing": False, "mitigated": False}
+            behaviors[target] = initial_behavior(target)
     return {"application_id": str(application_id), "reset": targets}
 
 
@@ -106,14 +121,26 @@ def execute_action(action_type: str, request: ActionRequest) -> dict[str, object
         item = state[scenario]
         if not item["failing"]:
             raise HTTPException(status_code=409, detail="The matching scenario is not currently failing")
+        before = verify_scenario(scenario, item, behaviors[scenario])
+        apply_mitigation(scenario, behaviors[scenario])
         item["mitigated"] = True
+        checks = verify_scenario(scenario, item, behaviors[scenario])
     return {
-        "evidence": [f"Sandbox mitigation applied for {scenario}.", f"action_id={request.action_id}"],
-        "checks": [
-            {"name": "sandbox_service_health", "category": "functionality", "passed": True, "evidence": f"{scenario} health endpoint is responding."},
-            {"name": "sandbox_security_control", "category": "security", "passed": True, "evidence": f"{action_type} is active in the isolated sandbox."},
-        ],
+        "evidence": [f"Sandbox mitigation applied for {scenario}.", f"action_id={request.action_id}"]
+                    + [f"Before: {check['evidence']}" for check in before],
+        "checks": checks,
     }
+
+
+@app.post("/internal/verify/{action_type}", dependencies=[Depends(require_control_token)])
+def verify_action(action_type: str, request: ActionRequest) -> dict[str, object]:
+    scenario = ACTION_SCENARIOS.get(action_type)
+    if scenario is None:
+        raise HTTPException(status_code=422, detail="Action is not in the sandbox allowlist")
+    require_application(request.application_id)
+    with lock:
+        checks = verify_scenario(scenario, state[scenario], behaviors[scenario])
+        return {"passed": all(check["passed"] for check in checks), "checks": checks}
 
 
 @app.post("/internal/rollback/{action_type}", dependencies=[Depends(require_control_token)])
@@ -123,5 +150,6 @@ def rollback(action_type: str) -> dict[str, list[str]]:
         raise HTTPException(status_code=422, detail="Action is not in the sandbox allowlist")
     with lock:
         state[scenario] = {"failing": True, "mitigated": False}
+        behaviors[scenario] = initial_behavior(scenario, failing=True)
     return {"evidence": [f"Sandbox rollback restored the pre-action failure state for {scenario}."]}
 

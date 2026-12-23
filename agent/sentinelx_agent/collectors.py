@@ -68,7 +68,17 @@ class HealthCollector:
                 response = self.client.get(check.url, timeout=check.timeout_seconds)
                 elapsed_ms = round((time.monotonic() - started) * 1000)
                 if response.status_code >= 500:
-                    events.append(Event("ERROR", check.source, f"Health check {check.name} returned HTTP {response.status_code}; latency {elapsed_ms}ms"))
+                    message = f"Health check {check.name} returned HTTP {response.status_code}; latency {elapsed_ms}ms"
+                    try:
+                        detail = response.json().get("detail")
+                        failed_checks = detail.get("failed_checks", []) if isinstance(detail, dict) else []
+                        if isinstance(failed_checks, list):
+                            for failed in failed_checks[:3]:
+                                if isinstance(failed, dict) and isinstance(failed.get("evidence"), str):
+                                    message += f"; {redact(failed['evidence'])[:300]}"
+                    except (ValueError, AttributeError):
+                        pass
+                    events.append(Event("ERROR", check.source, message))
                 elif response.status_code >= 400:
                     events.append(Event("WARNING", check.source, f"Health check {check.name} returned HTTP {response.status_code}; latency {elapsed_ms}ms"))
                 else:

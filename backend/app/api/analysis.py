@@ -3,7 +3,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from google.genai._interactions_errors import APITimeoutError
+from google.genai._interactions_errors import APIError as GeminiAPIError, APITimeoutError
 from postgrest.exceptions import APIError
 
 from app.ai.engine import analyze_incident
@@ -68,6 +68,12 @@ def start_analysis(incident_id: UUID, owner_id: UUID = Depends(get_current_user_
     except APITimeoutError:
         mark_failed(run_id, "gemini_timeout")
         raise HTTPException(status_code=504, detail="Gemini analysis timed out. Retry the incident.") from None
+    except GeminiAPIError as error:
+        if error.status_code == 429:
+            mark_failed(run_id, "gemini_rate_limited")
+            raise HTTPException(status_code=429, detail="Gemini quota is exhausted. Retry when the quota is available.") from None
+        mark_failed(run_id, "gemini_api_error")
+        raise HTTPException(status_code=502, detail="Gemini API unavailable. Retry the incident.") from None
     except Exception:
         mark_failed(run_id, "analysis_failed")
         raise HTTPException(status_code=502, detail="Analysis failed. Review the AI configuration or retry.") from None

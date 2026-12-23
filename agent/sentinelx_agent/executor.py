@@ -17,6 +17,11 @@ ALLOWED_ACTIONS = {
     "authentication_failure": "enable_fail_closed",
     "database_failure": "enter_database_limited_mode",
     "external_api_failure": "open_circuit_breaker",
+    "resource_exhaustion": "apply_resource_limits",
+    "sensitive_error_exposure": "enable_safe_error_handler",
+    "transaction_corruption": "rollback_failed_transaction",
+    "race_condition": "enforce_idempotency_guard",
+    "unhandled_exception": "enable_exception_validation",
 }
 
 
@@ -132,11 +137,23 @@ class ActionExecutor:
                 data = response.json()
                 result_status = "succeeded"
                 evidence = [redact(str(item))[:1000] for item in data.get("evidence", ["Sandbox action completed."])]
-                returned_checks = data.get("checks")
-                if not self._valid_checks(returned_checks):
-                    evidence.append("Sandbox response failed local verification schema checks.")
-                else:
-                    checks = returned_checks
+                try:
+                    verification = self.client.post(f"/internal/verify/{action_type}", json={
+                        "action_id": action_id,
+                        "application_id": self.settings.application_id,
+                        "agent_id": self.settings.agent_id,
+                    })
+                    verification.raise_for_status()
+                    verified = verification.json()
+                    returned_checks = verified.get("checks")
+                    if not self._valid_checks(returned_checks) or verified.get("passed") is not True:
+                        evidence.append("Independent sandbox verification did not pass.")
+                        if self._valid_checks(returned_checks) and any(not check["passed"] for check in returned_checks):
+                            checks = returned_checks
+                    else:
+                        checks = returned_checks
+                except (httpx.HTTPError, ValueError) as error:
+                    evidence.append(f"Independent sandbox verification failed: {type(error).__name__}.")
             except (httpx.HTTPError, ValueError) as error:
                 evidence.append(f"Sandbox action failed: {type(error).__name__}.")
                 evidence.extend(self._attempt_rollback(action_type, action_id))
@@ -161,7 +178,7 @@ class ActionExecutor:
     @staticmethod
     def _expired(value: Any) -> bool:
         if not value:
-            return False
+            return True
         try:
             deadline = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
             if deadline.tzinfo is None:

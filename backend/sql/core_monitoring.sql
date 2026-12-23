@@ -31,7 +31,9 @@ create table public.incidents (
     application_id uuid not null,
     agent_id uuid not null,
     scenario text not null check (scenario in (
-        'authentication_failure', 'database_failure', 'external_api_failure'
+        'authentication_failure', 'database_failure', 'external_api_failure',
+        'resource_exhaustion', 'sensitive_error_exposure', 'transaction_corruption',
+        'race_condition', 'unhandled_exception'
     )),
     status text not null default 'detected' check (status in (
         'detected', 'investigating', 'awaiting_approval', 'mitigating',

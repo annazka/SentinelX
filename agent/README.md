@@ -1,6 +1,6 @@
 # SentinelX Local Agent
 
-The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It also polls for approved actions when a sandbox control URL and token are configured. Action execution is restricted to the three backend action types and an empty parameter object.
+The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It also polls for approved actions when a sandbox control URL and token are configured. Action execution is restricted to the eight backend action types and an empty parameter object.
 
 ## Configure
 
@@ -27,8 +27,10 @@ The agent sends heartbeat every 30 seconds by default, collects telemetry every 
 
 ## Action safety
 
-Action polling stays disabled unless both `SENTINELX_SANDBOX_CONTROL_URL` and `SENTINELX_SANDBOX_CONTROL_TOKEN` are set. The agent only accepts `enable_fail_closed`, `enter_database_limited_mode`, and `open_circuit_breaker`; action parameters must be empty. Create the file named by `SENTINELX_EMERGENCY_STOP_FILE` to reject new actions. Action IDs are recorded in a local SQLite file so an action is not executed twice after a repeated claim or restart.
+Action polling stays disabled unless both `SENTINELX_SANDBOX_CONTROL_URL` and `SENTINELX_SANDBOX_CONTROL_TOKEN` are set. The agent only accepts the eight actions listed in the sandbox scenario table. Action parameters must be empty and a valid execution deadline is required. Create the file named by `SENTINELX_EMERGENCY_STOP_FILE` to reject new actions. Action IDs are recorded in a local SQLite file so an action is not executed twice after a repeated claim or restart.
+
+After an action, the agent calls the sandbox verification endpoint separately and checks both functional and security results. Use the scenario IDs as health-check sources for the five extended scenarios; the original sources remain `auth`, `database`, and `external_api`.
 
 ## WebSocket status
 
-The current backend branch exposes REST endpoints for heartbeat, telemetry, and action dispatch. It does not yet expose an agent WebSocket endpoint. The agent uses the available REST contract until Nibi adds and documents the WebSocket handshake and message contract.
+The backend exposes both REST and an authenticated agent WebSocket. The current local agent uses the tested REST transport; the WebSocket contract is documented in `backend/AGENT_WEBSOCKET_PROTOCOL.md`.
