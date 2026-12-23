@@ -2,29 +2,20 @@
 
 A dashboard for a self-healing security agent. It shows a failure being detected, diagnosed, contained, repaired and verified.
 
-## Public landing page
+## Web application
 
-The Next.js landing page is in `landing/`. From that folder run `npm ci` and `npm run dev`, then open `http://localhost:3000`. The dashboard remains the static app at the repository root.
+Run `npm ci` and `npm run dev` from the repository root, then open `http://localhost:3000`. The landing page and sign-in live at `/`. Open the dashboard at `/dashboard` on the same origin. Its assets are bundled in `public/dashboard/`.
 
-Deploy the landing page as a Next.js project using `landing/` as its root. Set `SENTINELX_DASHBOARD_UPSTREAM` to the dashboard asset host before building. The dashboard asset host must serve only the dashboard's public files, including its configured public `config.js`. Locally the upstream defaults to `http://127.0.0.1:5178/`. Visitors enter through the landing page, which serves the console under `/dashboard/index.html` on the same origin so sign-in carries across. Add the public landing origin to the backend's `SENTINELX_ALLOWED_ORIGINS` and to Supabase Auth's allowed confirmation redirect URLs for registration.
+On Vercel, import the repository as a Next.js project with Root Directory `./`. Configure `SENTINELX_API_URL` with the FastAPI origin and set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for browser sign-in. For local development, set the same values in a root `.env.local` using [.env.example](.env.example). The browser configuration endpoint exposes those three values. Keep service credentials on the backend.
 
-## Run
-Open `index.html` in a browser for the standalone dashboard. The interactive X lives on the Next.js landing page. It uses a flat preview when 3D is unavailable.
+Add the Vercel web origin to the backend's `SENTINELX_ALLOWED_ORIGINS` and the web homepage URL to Supabase Auth's allowed confirmation redirect URLs. Run FastAPI as a persistent service for Autopilot and run the agent where it can reach the application being monitored.
 
-## Files
-| File | What to change there |
+| Path | Purpose |
 | --- | --- |
-| `data.js` | Services, failure scenarios and policy rules |
-| `config.js` | Public backend and Supabase connection settings |
-| `live.js` | The connection to the backend |
-| `fleet.js` | The Agents page: applications, agents, tokens and the installation guide |
-| `app.js` | Incident flow (`runScenario`) and rendering |
-| `x3d.js` | Interactive 3D X used on the landing page |
-| `style.css` | Colours (top of the file) and layout |
-| `index.html` | Page structure |
-
-## The X
-Select a service on the landing page to preview a failure in its arm of the X. The four controls simulate the web server, login, payments, and database. The dashboard shows actual service status and incident progress as text and metrics.
+| `app/` | Landing page, sign-in and browser configuration endpoint |
+| `public/dashboard/` | Dashboard, agent management and interactive X assets |
+| `backend/` | FastAPI and Autopilot |
+| `agent/` | Monitoring and mitigation on the application network |
 
 ## Live mode
 
@@ -32,10 +23,8 @@ To run an application on Autopilot, apply the current `backend/sql/policy_approv
 The dashboard reads application telemetry from the FastAPI backend.
 
 1. Configure `backend/.env` and start the backend and local agent as described below.
-2. From `backend/`, run `python scripts/serve_dashboard.py` using the backend virtual environment, then open `http://127.0.0.1:5178`. The server exposes only dashboard assets and generates the browser configuration using the Supabase URL and publishable key.
-3. Sign in, or choose **Create an account**. If Supabase asks for email confirmation, its Site URL must be the address of this dashboard. Then register an application and an agent on the **Agents** page.
-
-For a separately hosted dashboard, fill in `config.js` with the backend address, Supabase URL and publishable key, and configure `SENTINELX_ALLOWED_ORIGINS` in the backend.
+2. Start the Next.js project from the root, then open the landing page.
+3. Sign in, or create an account and confirm it by email if required. Register an application and an agent on the **Agents** page.
 
 What the dashboard does with the backend:
 
