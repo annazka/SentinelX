@@ -16,6 +16,20 @@ from app.database import supabase
 logger = logging.getLogger(__name__)
 
 
+def analysis_due(runs: list[dict], now: datetime) -> bool:
+    if not runs:
+        return True
+    if len(runs) >= 3:
+        return False
+    latest = runs[0]
+    if latest["status"] == "running":
+        return datetime.fromisoformat(latest["started_at"]) <= now - timedelta(minutes=10)
+    if latest["status"] == "failed":
+        finished = datetime.fromisoformat(latest["finished_at"] or latest["started_at"])
+        return finished <= now - timedelta(seconds=20 * len(runs))
+    return False
+
+
 def process_application(application_id: str) -> None:
     application = supabase.table("applications").select("owner_id").eq(
         "application_id", application_id
@@ -32,15 +46,10 @@ def process_application(application_id: str) -> None:
         incident_id = incident["incident_id"]
         try:
             if incident["status"] in {"detected", "investigating"}:
-                runs = supabase.table("agent_runs").select("status,started_at").eq(
+                runs = supabase.table("agent_runs").select("status,started_at,finished_at").eq(
                     "incident_id", incident_id
                 ).order("started_at", desc=True).limit(3).execute().data
-                last_run = runs[0] if runs else None
-                if last_run is None or (
-                    last_run["status"] != "succeeded"
-                    and len(runs) < 3
-                    and datetime.fromisoformat(last_run["started_at"]) < datetime.now(timezone.utc) - timedelta(minutes=10)
-                ):
+                if analysis_due(runs, datetime.now(timezone.utc)):
                     start_analysis(UUID(incident_id), owner_id)
             actions = supabase.table("mitigation_actions").select("action_id,status").eq(
                 "incident_id", incident_id
