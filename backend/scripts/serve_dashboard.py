@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / "backend" / ".env")
-FILES = {"index.html", "app.js", "data.js", "live.js", "x3d.js", "style.css", "favicon.svg"}
+FILES = {"index.html", "app.js", "data.js", "live.js", "fleet.js", "x3d.js", "style.css", "favicon.svg"}
 
 
 class DashboardHandler(BaseHTTPRequestHandler):

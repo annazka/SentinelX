@@ -19,6 +19,7 @@
     <a href="#overview">Overview</a>
     <a href="#incidents">Incidents</a>
     <a href="#sandbox">Sandbox</a>
+    <a href="#agents">Agents</a>
     <a href="#policy">Policy</a>
   </nav>
   <p><span class="tag" id="mode">Simulation</span><a id="agent" href="#sandbox" role="status"></a><button id="signout" hidden>Sign out</button></p>
@@ -34,7 +35,7 @@
     </div>
     <div id="approval" class="approval" role="alert" hidden>
       <strong id="approval-title"></strong>
-      <p>The policy does not let the agent change where payments are sent on its own.</p>
+      <p>The policy does not let the agent do this without your approval.</p>
       <div class="actions">
         <button class="btn dark" id="approve">Approve</button>
         <button class="btn" id="reject">Keep it closed</button>
@@ -62,8 +63,12 @@
     </div>
   </section>
 
-  <section class="wave" data-view="overview" aria-label="Response time">
-    <div class="cap"><span id="chart-name"></span><b id="chart-now"></b></div>
+  <section class="counts" id="counts" data-view="overview" aria-label="Incidents"></section>
+
+  <section class="wave" data-view="overview" aria-label="Measurements">
+    <div class="cap"><div class="seg" id="metrics" role="group" aria-label="What the chart shows">
+      <button data-metric="response">Response time</button><button data-metric="cpu">CPU</button><button data-metric="memory">Memory</button></div>
+      <span id="chart-name"></span><b id="chart-now"></b></div>
     <div id="chart" role="img"></div>
   </section>
 
@@ -75,11 +80,18 @@
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
     <p id="signin-error" role="alert"></p>
-    <div class="actions"><button class="btn primary">Sign in</button><a class="btn" href="?demo">Open the simulation</a></div>
+    <div class="actions"><button class="btn primary" id="signin-submit">Sign in</button><button class="btn" type="button" id="signin-switch">Create an account</button><a class="btn" href="?demo">Open the simulation</a></div>
   </form>
 
+  <dl class="figures" id="figures" data-view="incidents" hidden></dl>
   <section class="split" data-view="incidents" hidden>
-    <div id="history"></div>
+    <div>
+      <div class="filters" id="filters">
+        <label>Severity<select id="filter-risk"><option value="">All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></label>
+        <label>Status<select id="filter-status"><option value="">All</option><option value="open">Open</option><option value="awaiting_approval">Waiting for you</option><option value="resolved">Resolved</option><option value="stopped">Rejected or failed</option></select></label>
+      </div>
+      <div id="history"></div>
+    </div>
     <article id="report" aria-live="polite"></article>
   </section>
 
@@ -90,12 +102,28 @@
     <div><h2>Agent connection</h2><p class="soft">See the dashboard without live data from the agent.</p><button class="btn" id="connection"></button></div>
     <div><h2>Start over</h2><p class="soft">Reopen every service. Your incident reports stay.</p><button class="btn" data-reset>Reset sandbox</button></div>
   </section>
+  <section data-view="agents" class="fleet" hidden>
+    <div>
+      <h2>Applications</h2>
+      <div id="apps"></div>
+      <form id="add-app"><label for="app-name">New application</label>
+        <div class="row"><input id="app-name" maxlength="120" placeholder="Name" autocomplete="off" required><button class="btn">Register</button></div></form>
+    </div>
+    <div>
+      <div class="row"><h2 id="agents-title">Agents</h2><button class="btn" id="add-agent">Register agent</button></div>
+      <p id="fleet-note" role="status"></p>
+      <div id="token"></div>
+      <div id="agent-list"></div>
+    </div>
+    <article id="guide"></article>
+  </section>
   <section data-view="policy" id="rules" class="rules" hidden></section>
 </main>
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script src="live.js"></script>
 <script src="app.js"></script>
+<script src="fleet.js"></script>
 <script src="x3d.js"></script>
 </body>
 </html>
