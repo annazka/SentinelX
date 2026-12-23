@@ -410,20 +410,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     }[inc.status]) + away];
   }
 
-  function caption() {
-    const inc = state.last;
-    if (!loaded || lost || !state.agent.online) return 'No live data';
-    if (!inc) return pending.length ? 'Waiting for the agent' : 'Each arm is one service';
-    return { detected: `${service(inc.scenario.service).name} broke away`, analyzing: 'Searching the logs', awaiting_approval: 'Your decision', repairing: 'Applying the safeguard',
-      verifying: 'Testing the safeguard', resolved: 'Each arm is one service', rejected: 'Needs a person', escalated: 'Needs a person' }[inc.status];
-  }
-
-  function shape() {
-    const inc = state.last;
-    if (inc?.status === 'escalated') return inc.applied ? 'lock' : 'solid';
-    return { analyzing: 'search', awaiting_approval: 'ask', repairing: 'lock', verifying: 'x' }[inc?.status] || 'solid';
-  }
-
   function signUp(on) {
     signingUp = on;
     VIEWS.signin = on ? ['Create an account.', 'Then register your first application and its agent.'] : ['Sign in.', 'Use your SentinelX account to see live incidents.'];
@@ -507,7 +493,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
   }
 
   return {
-    fleet, start, headline, caption, shape, poke, chart, rules: RULES_LIVE,
+    fleet, start, headline, poke, chart, rules: RULES_LIVE,
     steps: ['Detect', 'Diagnose', 'Approve', 'Protect', 'Verify'],
     get signedIn() { return !!session; },
     get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },

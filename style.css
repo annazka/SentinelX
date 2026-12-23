@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; text-align: left; background: none; bord
 .big { font-size: 21px; line-height: 29px; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
-/* The flat X, used in lists and before the 3D one has loaded */
+/* Small service icons */
 svg path { fill: #8b8b94; }
 svg .broken { fill: var(--red); }
 
@@ -61,7 +61,7 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
 
 /* Overview */
 main { flex: 1; padding: 0 var(--gutter) 32px; }
-.overview { display: grid; grid-template: "title stage panel" minmax(448px, 1fr) "counts wave wave" auto "steps steps steps" auto "more more more" auto / minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; }
+.overview { display: grid; grid-template: "title stage panel" auto "counts wave wave" auto "steps steps steps" auto "more more more" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
 .overview .title { grid-area: title; padding-top: 4vh; }
 #detail { max-width: 34ch; margin: 20px 0 28px; font-size: 18px; line-height: 27px; color: #cfcfd4; }
 .approval { max-width: 400px; padding: 22px; border-radius: 18px; background: var(--text); color: var(--ground); }
@@ -74,17 +74,10 @@ main { flex: 1; padding: 0 var(--gutter) 32px; }
 .approval .btn.dark:hover { background: #2d2d34; }
 .approval :focus-visible { outline-color: var(--ground); }
 
-.stage { grid-area: stage; position: relative; min-height: 448px; }
-#x3d, #flat { position: absolute; inset: 14px -30px; width: calc(100% + 60px); height: calc(100% - 28px); pointer-events: none; }
-#x3d { opacity: 0; }
-#flat { display: grid; place-items: center; }
-#flat svg { height: 84%; max-width: 84%; }
-.live #x3d { opacity: 1; }
-.live #flat { opacity: 0; }
-.caption { position: absolute; bottom: 18px; left: 50%; width: 34%; transform: translateX(-50%); text-align: center; color: var(--soft); }
-.services { position: absolute; inset: 0 -14px; display: grid; grid-template-columns: 1fr 1fr; align-content: space-between; pointer-events: none; }
-.services button { pointer-events: auto; justify-self: start; min-height: 60px; padding: 6px 14px; border-radius: 12px; transition: background-color .15s; }
-.services button:nth-child(even) { justify-self: end; text-align: right; }
+.stage { grid-area: stage; align-self: start; padding: 12px 0; }
+.stage h2 { margin-bottom: 10px; }
+.services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.services button { min-height: 60px; padding: 6px 14px; border: 1px solid var(--raised); border-radius: 12px; transition: background-color .15s; }
 .services button:hover { background: var(--panel); }
 .services button[aria-pressed=true] { background: var(--raised); }
 .services b, .services span { display: block; }
@@ -272,11 +265,7 @@ code, pre { font: 14px/22px ui-monospace, Consolas, monospace; }
   #live-application { flex: 1 1 50%; max-width: none; min-height: 44px; }
   .is-live nav { font-size: 16px; }
   .tag { padding: 2px 9px; }
-  .stage { min-height: 0; height: 430px; }
-  #x3d, #flat { inset: 14px calc(-1 * var(--gutter)); width: calc(100% + 2 * var(--gutter)); }
-  .services { inset: 0; }
   .services button { padding: 6px 12px; }
-  .caption { bottom: 62px; width: 70%; font-size: 14px; line-height: 19px; }
   .panel { padding: 28px 0 24px; }
   .counts a { min-height: 84px; }
   .cap { flex-wrap: wrap; }

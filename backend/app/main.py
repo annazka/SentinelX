@@ -25,7 +25,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in os.getenv(
-        "SENTINELX_ALLOWED_ORIGINS", "http://127.0.0.1:5178,http://localhost:5178"
+        "SENTINELX_ALLOWED_ORIGINS", "http://127.0.0.1:5178,http://localhost:5178,http://127.0.0.1:3000,http://localhost:3000"
     ).split(",") if origin.strip()],
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],

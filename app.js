@@ -14,16 +14,6 @@ function put(id, html) {
   if (key) $(id).querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
 }
 
-// The X. One arm per service: its outline, the direction it breaks away, and the middle of the cut.
-const MARK = {
-  beam: [[24, 32], [96, 32], [232, 224]],
-  arms: {
-    web: { points: [[24, 32], [96, 32], [174.3, 142.6], [157.1, 154.9]], out: [-0.578, 0.816], cut: [165.7, 148.7], inBeam: true },
-    auth: { points: [[232, 32], [173, 115.3], [160.6, 97.9]], out: [0.808, 0.589], cut: [167, 106.6] },
-    payments: { points: [[24, 224], [96, 224], [141, 160.4], [117, 138.2]], out: [-0.678, -0.735], cut: [129, 149.3] },
-    db: { points: [[174.3, 142.6], [232, 224], [157.1, 154.9]], out: [0.578, -0.816], cut: [165.7, 148.7], inBeam: true },
-  },
-};
 const polygon = (points, attrs = '') => `<path d="M${points.map((p) => p.join(' ')).join('L')}Z" ${attrs}/>`;
 
 // A flat X. gaps: how far each arm is out, 0 to 1.
@@ -75,38 +65,11 @@ const STEPS = live?.steps || ['Detect', 'Diagnose', 'Contain', 'Repair', 'Verify
 const STEP_OF = { detected: 0, analyzing: 1, containing: 2, awaiting_approval: 3, repairing: 3, rejected: 3, verifying: 4, escalated: 4, resolved: 5 };
 const RESULT = { resolved: 'Resolved', rejected: live ? 'Rejected' : 'Kept closed', escalated: 'Needs a person' };
 const resultOf = (inc) => RESULT[inc.status] || 'In progress';
-const proven = (inc) => (inc.scenario.checks.length ? inc.passed / inc.scenario.checks.length : 0);
 const amount = (s) => (s < 100 ? [live ? Math.round(s) : s, 's'] : s < 6000 ? [Math.round(s / 60), 'min'] : s < 172800 ? [Math.round(s / 3600), 'h'] : [Math.round(s / 86400), 'days']);
 const duration = (inc) => (inc.seconds == null ? 'Still open' : amount(inc.seconds).join('\u00a0'));
 const stuck = (inc) => inc.status === 'rejected' || inc.status === 'escalated';
 const canAct = () => state.agent.online && !state.resetting;
 
-// How far a service's arm has broken away: 1 when it fails, closer with every step, 0 when it is proven healthy.
-function armGap(id) {
-  if (state.status[id] === 'ok') return 0;
-  const inc = state.last;
-  if (!inc || inc.scenario.service !== id || stuck(inc)) return 0.7;
-  if (state.status[id] === 'down') return 1;
-  if (inc.status !== 'verifying') return inc.status === 'repairing' ? 0.5 : 0.7;
-  return 0.12 + 0.3 * (1 - proven(inc));
-}
-
-// The shape of the 3D object: the whole X, or what the agent is doing right now.
-function shapeNow() {
-  if (live) return live.shape();
-  const inc = state.last;
-  return { analyzing: 'search', containing: 'lock', awaiting_approval: 'ask', repairing: 'gear', verifying: 'x', rejected: 'lock', escalated: 'lock' }[inc?.status] || 'solid';
-}
-function caption() {
-  if (live) return live.caption();
-  const inc = state.last, total = inc?.scenario.checks.length;
-  if (!state.agent.online) return 'No live data';
-  if (inc?.status === 'escalated') return 'Locked, needs a person';
-  return { solid: inc?.status === 'detected' ? `${service(inc.scenario.service).name} broke away` : 'Each arm is one service',
-    search: 'Searching the logs', lock: 'Locked for safety', gear: 'Repairing', ask: 'Your decision', x: `${inc?.passed} of ${total} proven` }[shapeNow()];
-}
-
-// Corners match the arms of the X: top left, top right, bottom left, bottom right.
 $('services').innerHTML = Object.keys(MARK.arms).map((id) =>
   `<button data-id="${id}"><b>${service(id).name}</b><span></span></button>`).join('');
 
@@ -362,9 +325,6 @@ function render() {
   if (currentView() === 'incidents') { renderFigures(); renderHistory(); }
   window.renderFleet?.();
   renderServices(); renderChart(); renderIncident(); renderSteps(); renderHeadline();
-  $('caption').textContent = caption();
-  $('flat').innerHTML = flatX(Object.fromEntries(SERVICES.map((s) => [s.id, armGap(s.id)])));
-  window.drawX?.(); // only set when the visitor prefers reduced motion
 }
 
 function log(inc, text) { inc.log.push({ t: time(), text }); render(); }
@@ -560,6 +520,10 @@ $('rules').innerHTML = [['Automatic', 'On its own'], ['Needs your approval', 'As
   `<div><h2>${title}</h2><ul>${(live?.rules || RULES).filter((r) => r[1] === rule).map(([a]) => `<li>${a}</li>`).join('')}</ul></div>`).join('');
 
 function route() {
+  if (live && !live.signedIn && location.pathname === '/dashboard/index.html') {
+    location.replace('/#masuk');
+    return;
+  }
   const view = currentView();
   $('main').className = view;
   document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== view; });

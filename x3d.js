@@ -1,8 +1,10 @@
-// The 3D X on the Overview. Each arm is one service; armGap(id) in app.js says how far it has broken away.
-// While an incident is handled it falls apart into cubes that form the shape shapeNow() in app.js asks for.
-// Classic script on purpose: it also works when index.html is opened straight from disk.
+// Interactive X for the landing-page simulation.
 (async () => {
   const canvas = document.getElementById('x3d');
+  if (!canvas) return;
+  const stage = canvas.parentElement;
+  const armGap = (id) => stage.dataset.service === id ? 1 : 0;
+  const shapeNow = () => stage.dataset.shape || 'solid';
   let THREE, renderer;
   try {
     THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js');
@@ -127,14 +129,7 @@
     let { x, y } = cell, z = (i % LAYERS - (LAYERS - 1) / 2) * 0.25, red = cell.red ? 1 : 0;
     const age = t - shapeAt;
     if (name === 'x') {
-      const inc = state.last, arm = MARK.arms[cell.arm];
-      let out = armGap(cell.arm) * 0.92;
-      if (inc && !stuck(inc) && inc.scenario.service === cell.arm) {
-        const checking = inc.status === 'verifying';
-        const share = inc.status === 'resolved' ? 1 : proven(inc);
-        out = !checking && inc.status !== 'resolved' ? out : cell.order < share ? 0 : 0.75 + cell.order * 0.5;
-        if (out && checking) { x += Math.sin(t * 1.3 + i) * 0.09; y += Math.cos(t * 1.1 + i * 2) * 0.09; z += Math.sin(t + i * 3) * 0.2; }
-      }
+      const arm = MARK.arms[cell.arm], out = armGap(cell.arm) * 0.92;
       x += arm.out[0] * out; y += arm.out[1] * out; red = out ? 1 : 0;
     } else if (name === 'gear') {
       const a = -age * 1.1, c = Math.cos(a), s = Math.sin(a);
@@ -181,7 +176,7 @@
     X.rotation.set(0.14 + my * 0.3, -0.42 + Math.sin(t * 0.4) * 0.16 + mx * 0.6, 0);
     X.scale.setScalar(1 + pulse * 0.035);
 
-    const wanted = shapeNow(), next = `${wanted}${state.last?.passed ?? ''}`;
+    const wanted = shapeNow(), next = wanted;
     if (wanted !== 'solid' && !cubes.visible) { // the solid X falls apart where it stands
       shapeAt = t;
       bits.forEach((b, i) => { target(i, 'x', t); b.now = [...to]; });
@@ -251,7 +246,7 @@
   new ResizeObserver(fit).observe(canvas);
   fit();
   draw(0);
-  document.getElementById('stage').classList.add('live');
-  if (still) window.drawX = () => draw(0);
+  stage.classList.add('live');
+  if (still) stage.addEventListener('previewchange', () => draw(performance.now() / 1000));
   else renderer.setAnimationLoop((ms) => { if (canvas.clientWidth) draw(ms / 1000); });
 })();

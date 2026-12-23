@@ -4,8 +4,14 @@ A dashboard for a self-healing security agent. It shows a failure being detected
 
 **Status: simulation by default.** Live mode connects to the FastAPI backend, real local agent, and sandbox. The backend and agent have passed eight sandbox scenarios.
 
+## Public landing page
+
+The Next.js landing page is in `landing/`. From that folder run `npm ci` and `npm run dev`, then open `http://localhost:3000`. The dashboard remains the static app at the repository root.
+
+Deploy the landing page as a Next.js project using `landing/` as its root. Set `SENTINELX_DASHBOARD_UPSTREAM` to the dashboard asset host before building. The dashboard asset host must serve only the dashboard's public files, including its configured public `config.js`. Locally the upstream defaults to `http://127.0.0.1:5178/`. Visitors enter through the landing page, which serves the console under `/dashboard/index.html` on the same origin so sign-in carries across. Add the public landing origin to the backend's `SENTINELX_ALLOWED_ORIGINS` and to Supabase Auth's allowed confirmation redirect URLs for registration.
+
 ## Run
-Open `index.html` in a browser. There is nothing to install. The 3D X loads three.js from a CDN; without internet a flat X takes its place.
+Open `index.html` in a browser for the standalone dashboard. The interactive X lives on the Next.js landing page. It uses a flat preview when 3D is unavailable.
 
 ## Try it
 1. **Simulate login failure** on the Overview.
@@ -23,14 +29,12 @@ Open `index.html` in a browser. There is nothing to install. The 3D X loads thre
 | `live.js` | The connection to the backend |
 | `fleet.js` | The Agents page: applications, agents, tokens and the installation guide |
 | `app.js` | Incident flow (`runScenario`) and rendering |
-| `x3d.js` | The 3D X. Each arm is one service and breaks away when that service fails |
+| `x3d.js` | Interactive 3D X used on the landing page |
 | `style.css` | Colours (top of the file) and layout |
 | `index.html` | Page structure |
 
 ## The X
-Top left is the web server, top right login, bottom left payments, bottom right the database. `armGap` in `app.js` decides how far an arm is out: fully when the service fails, closer with every check that passes, closed once the repair is proven.
-
-While the agent works, the X turns into what is happening (`shapeNow` in `app.js`): a magnifying glass while it looks for the cause, a padlock when access is closed, a question mark when it needs you, a gear during the repair, then the X again, one part for each check that passes. The shapes are small drawings in `SHAPES` in `x3d.js`.
+Select a service on the landing page to preview a failure in its arm of the X. The four controls simulate the web server, login, payments, and database. The dashboard shows actual service status and incident progress as text and metrics.
 
 ## Live mode
 
