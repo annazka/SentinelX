@@ -1,6 +1,5 @@
 // The real backend. Turns its REST answers into the same shapes the simulation uses, so app.js draws both.
-// `live` is null in the simulation: when config.js is empty, or when the address has ?demo.
-const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new URLSearchParams(location.search).has('demo') ? (() => {
+const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => {
   const POLL = 2500, OFFLINE_AFTER = 120_000; // the backend also stops trusting a heartbeat after 120 s
   const KEY = 'sentinelx-session';
   const APP_KEY = 'sentinelx-application';
@@ -53,10 +52,9 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
 
   let session = JSON.parse(sessionStorage.getItem(KEY) || 'null');
   let app = null, agent = null, loaded = false, lost = false, lastUpdate = '';
-  let sandbox = null, pending = [], acting = '', note = '', list = [], samples = {};
+  let list = [], samples = {};
   let shownId = null, openId = null, sending = null, signingUp = false;
   let timer, busy = false, again = false;
-  let boxed = null; // true: a sandbox application, false: a real one, null: not known yet
   const known = new Map(); // what a report says about an incident and the incident list does not
   const tried = new Set(), problems = new Map(); // analyses started here, and why one failed
 
@@ -197,14 +195,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     }));
   }
 
-  // The backend answers 404 when this application is not the sandbox, and 503 when there is no sandbox at all.
-  const readSandbox = (path) => api(path).then((box) => { boxed = true; return box; }).catch((e) => {
-    if (!e.status || e.status === 401) throw e;
-    if (e.status === 404 || /not configured/.test(e.message)) boxed = false;
-    return null;
-  });
-
-  // A backend without a sandbox still works, so only a lost connection or session counts as an error here.
   const optional = (path) => api(path).catch((e) => { if (!e.status || e.status === 401) throw e; return null; });
 
   // ---- Keeping up with the backend
@@ -231,14 +221,14 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     }
     if (!app) { loaded = true; return; }
     const base = `/applications/${app.application_id}`;
-    const [agents, incidents, box, logs] = await Promise.all([
-      api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=200`), readSandbox(`${base}/sandbox/status`), optional(`${base}/logs?${state.metric === 'response' ? 'limit=200' : 'source=system&limit=60'}`),
+    const [agents, incidents, logs] = await Promise.all([
+      api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=200`), optional(`${base}/logs?${state.metric === 'response' ? 'limit=200' : 'source=system&limit=60'}`),
     ]);
     if (!session) return;
     Object.assign(state.fleet, { agents, app });
     const seen = (a) => Date.parse(a.last_seen_at || 0);
     agent = agents.filter((a) => !a.revoked_at).sort((a, b) => seen(b) - seen(a))[0];
-    [list, sandbox, samples] = [agent ? incidents.filter((i) => i.agent_id === agent.agent_id) : [], box?.scenarios || null, { ...samples, host: readMetrics(logs || []), ...(state.metric === 'response' && readChecks(logs || [])) }];
+    [list, samples] = [agent ? incidents.filter((i) => i.agent_id === agent.agent_id) : [], { ...samples, host: readMetrics(logs || []), ...(state.metric === 'response' && readChecks(logs || [])) }];
     state.agent = {
       online: !!agent && (agent.connection_status ? agent.connection_status === 'online' : agent.status !== 'offline' && Date.now() - seen(agent) < OFFLINE_AFTER),
       lastSeen: agent?.last_seen_at ? clock(agent.last_seen_at) : null,
@@ -246,13 +236,10 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
 
     // Show what is being handled now, then the one we were following, then whatever still needs a person.
     const working = list.find((i) => !['resolved', 'escalated'].includes(i.status));
-    // Broken in the sandbox, but not reported by the agent yet
-    pending = Object.keys(KINDS).filter((k) => sandbox?.[k]?.failing && !sandbox[k].mitigated && !openOf(k));
     const before = shownId;
-    shownId = (working || (pending.length ? null : list.find((i) => i.incident_id === shownId) || list.find((i) => i.status === 'escalated')))?.incident_id;
-    const focus = pending[0] || (shownId !== before && list.find((i) => i.incident_id === shownId)?.scenario);
-    if (focus && focus !== focused) state.selected = KINDS[focus].service;
-    focused = focus || focused;
+    shownId = (working || list.find((i) => i.incident_id === shownId) || list.find((i) => i.status === 'escalated'))?.incident_id;
+    const focus = shownId !== before && list.find((i) => i.incident_id === shownId)?.scenario;
+    if (focus) state.selected = KINDS[focus].service;
     const inIncidents = currentView() === 'incidents';
     openId ||= shownId || incidents[0]?.incident_id;
     if (inIncidents) await learn(incidents);
@@ -264,7 +251,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     if (sending && !state.last?.sending) sending = null;
     SERVICES.forEach((s) => { state.status[s.id] = 'ok'; });
     list.filter((i) => i.status !== 'resolved').forEach((i) => { state.status[KINDS[i.scenario].service] = i.status === 'verifying' ? 'guard' : 'down'; });
-    pending.forEach((k) => { state.status[KINDS[k].service] = 'down'; });
     if (state.last?.applied && state.last.status !== 'resolved') state.status[state.last.scenario.service] = 'guard';
     state.history = incidents.map(summary);
     if (openReport) state.open = detailed(openReport);
@@ -295,39 +281,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
   }
   const idle = () => { timer = null; }; // a hidden tab stops asking; visibilitychange starts it again
 
-  const openOf = (kind) => list.find((i) => i.scenario === kind && i.status !== 'resolved');
-  let focused = null; // the failure the chart last jumped to, so that it does not undo the visitor's own choice
-
-  function renderSandbox() {
-    const working = list.some((i) => !['resolved', 'escalated'].includes(i.status));
-    const ready = loaded && !lost && !!sandbox;
-    document.querySelectorAll('[data-trigger]').forEach((b) => {
-      const kind = b.dataset.trigger, open = openOf(kind), broken = pending.includes(kind);
-      b.disabled = !ready || !state.agent.online || !!acting || !!open || broken;
-      b.textContent = acting === kind ? 'Sending' : KINDS[kind].button;
-      showState(b.parentElement, !ready ? 'Unknown' : broken ? 'Failing' : open ? (open.status === 'escalated' ? 'Needs a person' : 'Being handled') : sandbox[kind]?.mitigated ? 'Safeguard on' : 'Healthy',
-        !ready ? '' : broken ? 'The agent has not reported it yet.' : open?.status === 'escalated' ? 'A new one cannot start until the earlier incident is closed.' : '');
-    });
-    $('live-reset').disabled = !ready || !!acting || working || !Object.values(sandbox).some((s) => s.failing);
-    $('live-reset').textContent = acting === 'reset' ? 'Resetting' : 'Reset sandbox';
-    const text = note || (!loaded || lost ? '' : !sandbox ? (boxed === false ? 'This is a real application, so nothing can be broken from here. Its incidents are in Overview and Incidents.' : 'The sandbox is not answering.') : !state.agent.online ? 'The agent is offline, so a failure would not be noticed.' : working ? 'Reset is off while an incident is being handled.' : '');
-    if ($('sandbox-note').textContent !== text) $('sandbox-note').textContent = text;
-  }
-
-  // kind: a scenario to break, or 'reset'
-  async function control(kind) {
-    if (acting || !app) return;
-    acting = kind;
-    note = '';
-    renderSandbox();
-    try {
-      await api(`/applications/${app.application_id}/sandbox/${kind === 'reset' ? 'reset' : 'trigger'}`, kind === 'reset' ? {} : { scenario: kind }, 15_000);
-      if (kind !== 'reset') { location.hash = 'overview'; focused = null; }
-    } catch (e) { note = e.status ? e.message : 'The backend did not answer.'; }
-    acting = '';
-    poke();
-  }
-
   function chart() {
     if (state.metric !== 'response') {
       const rows = samples.host || [], bars = Array.from({ length: 60 }, (_, i) => rows[rows.length - 60 + i]);
@@ -351,8 +304,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
 
   function draw() {
     render();
-    if (session) renderSandbox();
-    $('mode').textContent = boxed === null ? 'Live' : boxed ? 'Live, sandbox' : 'Live, real application';
   }
 
   async function decide(choice) {
@@ -373,10 +324,9 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     sessionStorage.removeItem(APP_KEY);
     $('live-application').hidden = true;
     clearTimeout(timer);
-    app = agent = shownId = openId = sending = sandbox = focused = null;
-    [list, pending, samples, note] = [[], [], {}, ''];
+    app = agent = shownId = openId = sending = null;
+    [list, samples] = [[], {}];
     loaded = lost = false;
-    boxed = null;
     $('mode').textContent = 'Live';
     known.clear();
     state.fleet = { apps: [], agents: [], app: null };
@@ -395,7 +345,6 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     if (!agent) return ['No agent yet.', `Register an agent for ${app.name} on the Agents page to start watching it.`];
     const inc = state.last, { online, lastSeen } = state.agent;
     const away = online ? '' : lastSeen ? ` The agent is offline, last seen at ${lastSeen}.` : ' The agent has not connected yet.';
-    if (pending.length && !inc) return [KINDS[pending[0]].down, `The sandbox broke it. The agent reports a failure after three failed checks, usually within a minute.${away}`];
     if (!inc) return online ? ['All clear.', `${app.name} has no open incident and the agent is watching.`] : ['Agent offline.', away.trim()];
     const problem = problems.get(inc.id);
     if (inc.status === 'escalated') return ['Needs a person.', inc.why + away];
@@ -456,16 +405,9 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     $('agent').removeAttribute('href');
     $('proof').textContent = 'Proof that it works';
     $('approval').querySelector('p').textContent = 'The policy lets this run only after you approve it. Nothing is changed until then.';
-    const rows = Object.values(KINDS), kinds = Object.keys(KINDS);
-    document.querySelector('.controls').innerHTML = `<div><h2>Start over</h2><p class="soft">Makes every service in the sandbox healthy again. Open incidents stay open.</p><button class="btn" id="live-reset">Reset sandbox</button></div>`;
-    document.querySelector('.controls').insertAdjacentHTML('afterend', '<p class="soft" id="sandbox-note" data-view="sandbox" role="status"></p>');
-    $('live-reset').onclick = () => control('reset');
-    $('idle').querySelector('h2').textContent = 'Watching for';
-    $('quick').innerHTML = onePerService(rows).map((k) => `<div>${flatX({ [k.service]: 0.8 })}<span><b>${k.name}</b><small>${k.signs}</small></span></div>`).join('') + ALL_EIGHT;
-    $('scenarios').innerHTML = rows.map((k, i) => `<div class="scenario">${flatX({ [k.service]: 0.8 })}<div><b class="state"></b><h2>${k.name}</h2><p>${k.signs}</p><p class="soft">Safeguard: ${ACTIONS[k.action].toLowerCase().replace('api', 'API')}.</p><p class="reason"></p></div>
-      <button class="btn" data-trigger="${kinds[i]}">${k.button}</button></div>`).join('');
-    $('scenarios').onclick = (e) => { const b = e.target.closest('[data-trigger]'); if (b) control(b.dataset.trigger); };
-    renderSandbox();
+    $('quick').innerHTML = Object.values(KINDS).map((kind) =>
+      `<div><span><b>${kind.name}</b><small>${kind.signs}</small></span></div>`
+    ).join('');
     $('approve').onclick = () => decide('approve');
     $('reject').onclick = () => decide('reject');
     $('run-main').onclick = () => { if (state.last?.stalled) analyse(state.last.id); };

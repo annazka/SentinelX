@@ -1,27 +1,10 @@
+const fleetApi = live?.fleet;
 // The Agents page: applications, their agents, one-time tokens and the installation guide.
-// Live mode sends every change to the backend (live.fleet). The simulation keeps them in memory until the page is reloaded.
-const demoFleet = live ? null : (() => {
-  const id = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-  const token = () => `sx_simulated_${id().replaceAll('-', '')}`;
-  const shop = { application_id: id(), name: 'Demo shop' };
-  const all = [{ application_id: shop.application_id, agent_id: id(), demo: true }];
-  const show = (app) => { state.fleet.app = app; state.fleet.agents = all.filter((a) => a.application_id === app.application_id); };
-  state.fleet.apps = [shop];
-  show(shop);
-  return {
-    choose: async (appId) => show(state.fleet.apps.find((a) => a.application_id === appId)),
-    addApp: async (name) => { const app = { application_id: id(), name }; state.fleet.apps.unshift(app); show(app); },
-    addAgent: async () => { const agent = { application_id: state.fleet.app.application_id, agent_id: id() }; all.unshift(agent); show(state.fleet.app); return { ...agent, token: token() }; },
-    rotate: async (agentId) => ({ agent_id: agentId, token: token() }),
-    revoke: async (agentId) => { all.find((a) => a.agent_id === agentId).revoked_at = new Date().toISOString(); },
-  };
-})();
-const fleetApi = live ? live.fleet : demoFleet;
 const page = { issued: null, ask: null, busy: false, note: '' }; // issued: the token shown once. ask: a change that waits for a second click
 
-const agentState = (a) => (a.revoked_at ? 'Revoked' : a.demo ? (state.agent.online ? 'Online' : 'Offline') : a.connection_status === 'online' ? 'Online' : a.last_seen_at ? 'Offline' : 'Never connected');
+const agentState = (a) => (a.revoked_at ? 'Revoked' : a.connection_status === 'online' ? 'Online' : a.last_seen_at ? 'Offline' : 'Never connected');
 const stamp = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const heartbeat = (a) => (a.demo ? (state.agent.online ? 'Last heartbeat just now' : `Last heartbeat at ${state.agent.lastSeen}`) : a.last_seen_at ? `Last heartbeat ${stamp(a.last_seen_at)}` : 'No heartbeat yet');
+const heartbeat = (a) => (a.last_seen_at ? `Last heartbeat ${stamp(a.last_seen_at)}` : 'No heartbeat yet');
 const RISKY = {
   rotate: ['Rotate token', 'The current token stops working at once. The agent stays offline until you give it the new one.'],
   revoke: ['Revoke agent', 'This agent can never connect again. To watch the application again, register a new one.'],
@@ -43,7 +26,7 @@ function renderFleet() {
   put('agent-list', agents.map((a) => {
     const st = agentState(a), ask = page.ask?.id === a.agent_id && RISKY[page.ask.what];
     return `<div class="agent"><div class="row"><b>${st}</b><code>${a.agent_id}</code></div><p class="soft">${heartbeat(a)}</p>${
-      a.demo ? '<p class="soft">Part of the simulation, so its token cannot be changed.</p>' : a.revoked_at ? '' : ask
+      a.revoked_at ? '' : ask
         ? `<p>${ask[1]}</p><div class="actions"><button class="btn primary" data-sure="${page.ask.what}" data-key="sure" ${off}>${ask[0]}</button><button class="btn" data-cancel data-key="cancel">Cancel</button></div>`
         : `<div class="actions">${Object.entries(RISKY).map(([what, [name]]) => `<button class="btn" data-ask="${what}" data-id="${a.agent_id}" data-key="${what}-${a.agent_id}" ${off}>${name}</button>`).join('')}</div>`}</div>`;
   }).join('') || (app ? '<p class="soft">No agent yet. Register one to get its token.</p>' : ''));
@@ -58,9 +41,7 @@ SENTINELX_APPLICATION_ID=${app?.application_id || ''}
 SENTINELX_AGENT_ID=${target || ''}
 SENTINELX_AGENT_TOKEN=${page.issued ? esc(page.issued.token) : 'paste the token here'}</pre>
         <button class="btn" data-copy="env" data-key="env">Copy values</button></li>
-      <li><p><b>For the sandbox:</b> copy <code>sandbox/.env.example</code> to <code>.env</code> in the project folder, fill in the application ID and a control token, then run this there.</p>
-        <pre id="compose">docker compose -f docker-compose.sandbox.yml up --build</pre><button class="btn" data-copy="compose" data-key="compose">Copy command</button></li>
-      <li><p><b>For a real application:</b> list its health checks in <code>.env</code> and leave the sandbox values empty. Then run this in the <code>agent</code> folder. <code>agent/README.md</code> explains how to let the agent apply safeguards.</p>
+      <li><p><b>For a real application:</b> list its health checks in <code>.env</code>. Then run this in the <code>agent</code> folder. <code>agent/README.md</code> explains how to let the agent apply safeguards.</p>
         <pre id="run">pip install -r requirements.txt
 python -m sentinelx_agent.main</pre><button class="btn" data-copy="run" data-key="run">Copy commands</button></li>
       <li><p>The agent turns <b>Online</b> on this page after its first heartbeat.</p></li>

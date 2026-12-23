@@ -1,8 +1,6 @@
 import Access from "./access";
 import XPreview from "./x-preview";
 
-const demo = "/dashboard/index.html?demo#sandbox";
-
 const workflow = [
   ["Deteksi gangguan", "Agent memantau log dan health check. Sinyal yang cocok dengan aturan deteksi dicatat sebagai insiden."],
   ["Jalankan mitigasi", "Autopilot menganalisis bukti dan mengotorisasi aksi yang diizinkan policy untuk aplikasi yang mengaktifkannya."],
@@ -21,7 +19,6 @@ export default function LandingPage() {
         <a className="brand" href="#top">Sentinel<b>X</b></a>
         <nav aria-label="Navigasi utama">
           <a href="#alur">Cara kerja</a>
-          <a href="#sandbox">Sandbox</a>
         </nav>
         <a className="button outline small" href="/dashboard/index.html">Dashboard <span aria-hidden="true">↗</span></a>
       </header>
@@ -33,7 +30,6 @@ export default function LandingPage() {
             <p className="intro">SentinelX memantau kesehatan aplikasi, menjalankan mitigasi yang diizinkan lewat Autopilot, dan memeriksa apakah layanan sudah pulih.</p>
             <div className="actions">
               <a className="button primary" href="/dashboard/index.html">Buka dashboard <span aria-hidden="true">↗</span></a>
-              <a className="button outline" href={demo}>Coba simulasi <span aria-hidden="true">→</span></a>
             </div>
           </div>
           <XPreview />
@@ -46,8 +42,8 @@ export default function LandingPage() {
             ))}
           </div>
         </section>
-        <section className="section sandbox shell" id="sandbox">
-          <div><h2>Delapan skenario sandbox</h2><p>Kedelapannya sudah lulus uji Autopilot tanpa approval manual. Aplikasi nyata memerlukan konfigurasi agent serta integrasi mitigasi dan verifikasi.</p></div>
+        <section className="section conditions shell" id="kondisi">
+          <div><h2>Kondisi yang dipantau</h2><p>Hubungkan agent ke aplikasi untuk membaca health check dan log. Mitigasi otomatis memerlukan integrasi aplikasi serta pemeriksaan fungsi dan keamanan.</p></div>
           <ul>{scenarios.map((scenario) => <li key={scenario}>{scenario}</li>)}</ul>
         </section>
         <Access />

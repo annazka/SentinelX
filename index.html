@@ -18,11 +18,10 @@
   <nav aria-label="Views">
     <a href="#overview">Overview</a>
     <a href="#incidents">Incidents</a>
-    <a href="#sandbox">Sandbox</a>
     <a href="#agents">Agents</a>
     <a href="#policy">Policy</a>
   </nav>
-  <p><span class="tag" id="mode">Simulation</span><a id="agent" href="#sandbox" role="status"></a><button id="signout" hidden>Sign out</button></p>
+  <p><span class="tag" id="mode">Live</span><a id="agent" href="#agents" role="status"></a><button id="signout" hidden>Sign out</button></p>
 </header>
 
 <main id="main">
@@ -30,8 +29,7 @@
     <h1 id="page-title"></h1>
     <p id="detail" role="status"></p>
     <div class="actions">
-      <button class="btn primary" id="reset-main" data-reset hidden>Reset sandbox</button>
-      <button class="btn primary" id="run-main"></button>
+      <button class="btn primary" id="run-main" hidden>Analyze again</button>
     </div>
     <div id="approval" class="approval" role="alert" hidden>
       <strong id="approval-title"></strong>
@@ -50,7 +48,7 @@
 
   <section class="panel" data-view="overview">
     <div id="idle">
-      <h2>Break something</h2>
+      <h2>Monitored conditions</h2>
       <div id="quick"></div>
     </div>
     <div id="working" hidden>
@@ -78,7 +76,7 @@
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
     <p id="signin-error" role="alert"></p>
-    <div class="actions"><button class="btn primary" id="signin-submit">Sign in</button><button class="btn" type="button" id="signin-switch">Create an account</button><a class="btn" href="?demo">Open the simulation</a></div>
+    <div class="actions"><button class="btn primary" id="signin-submit">Sign in</button><button class="btn" type="button" id="signin-switch">Create an account</button></div>
   </form>
 
   <dl class="figures" id="figures" data-view="incidents" hidden></dl>
@@ -93,13 +91,6 @@
     <article id="report" aria-live="polite"></article>
   </section>
 
-  <section data-view="sandbox" id="scenarios" hidden></section>
-  <section data-view="sandbox" class="controls" hidden>
-    <div><h2>Failed repair</h2><p class="soft">See what happens when a repair does not pass its tests.</p>
-      <label class="switch"><input type="checkbox" role="switch" id="fail-next"><span>Make the next repair fail</span></label></div>
-    <div><h2>Agent connection</h2><p class="soft">See the dashboard without live data from the agent.</p><button class="btn" id="connection"></button></div>
-    <div><h2>Start over</h2><p class="soft">Reopen every service. Your incident reports stay.</p><button class="btn" data-reset>Reset sandbox</button></div>
-  </section>
   <section data-view="agents" class="fleet" hidden>
     <div>
       <h2>Applications</h2>

@@ -12,7 +12,6 @@ from app.api.dispatch import router as dispatch_router
 from app.api.dashboard_websocket import router as dashboard_websocket_router
 from app.api.incidents import router as incidents_router
 from app.api.reports import router as reports_router
-from app.api.sandbox import router as sandbox_router
 from app.api.telemetry import router as telemetry_router
 from app.autopilot import autopilot_lifespan
 
@@ -39,7 +38,6 @@ app.include_router(analysis_router)
 app.include_router(actions_router)
 app.include_router(dispatch_router)
 app.include_router(reports_router)
-app.include_router(sandbox_router)
 app.include_router(agent_websocket_router)
 app.include_router(dashboard_websocket_router)
 

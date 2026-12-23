@@ -1,6 +1,6 @@
 # SentinelX Local Agent
 
-The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when either sandbox or real application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.
+The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.
 
 ## Configure
 
@@ -29,11 +29,10 @@ The agent sends heartbeat every 30 seconds by default, collects telemetry every 
 
 Action polling stays disabled unless execution is configured. The agent only accepts the eight actions listed in the scenario table. Action parameters must be empty and a valid execution deadline is required. Create the file named by `SENTINELX_EMERGENCY_STOP_FILE` to reject new actions. Action IDs and pending reports are recorded in a local SQLite file so an action is not executed twice after a repeated claim or restart. Use one agent process and state database per registered agent.
 
-In sandbox mode, after an action the agent calls the sandbox verification endpoint separately and checks both functional and security results. Use the scenario IDs as health-check sources for the five extended scenarios; the original sources remain `auth`, `database`, and `external_api`.
 
 ## Real application integration
 
-Use a new application and agent registration for each real target. The sandbox configuration is optional. Monitor only by leaving both execution configurations empty, or enable mitigation as follows:
+Use a new application and agent registration for each real target. Monitor only by leaving execution configuration empty, or enable mitigation as follows:
 
 1. Copy `application.integration.example.json` to a private file named `application.integration.json`. Replace the application ID and base URL. Set only the actions that the target actually supports and replace the illustrative paths and assertions with the target's implementation. The example covers all eight action types.
 2. In the agent's `.env`, clear `SENTINELX_SANDBOX_CONTROL_URL` and `SENTINELX_SANDBOX_CONTROL_TOKEN`. Set `SENTINELX_APPLICATION_INTEGRATION=./application.integration.json` and `SENTINELX_APPLICATION_CONTROL_TOKEN` to a dedicated secret shared with the application. The target must use HTTPS unless it is on the local loopback interface. Optionally set `SENTINELX_APPLICATION_PROBE_TOKEN` for checks marked `"authenticated": true` that require a separate low-privilege account.

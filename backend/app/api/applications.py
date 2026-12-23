@@ -1,3 +1,4 @@
+import os
 from uuid import UUID
 
 import httpx
@@ -44,4 +45,8 @@ def list_applications(owner_id: UUID = Depends(get_current_user_id)):
         raise HTTPException(status_code=503, detail="Database unavailable.") from None
 
     enabled = autopilot_application_ids()
-    return [{**row, "autopilot": row["application_id"] in enabled} for row in result.data]
+    retired = os.getenv("SENTINELX_RETIRED_APPLICATION_ID") or os.getenv("SENTINELX_SANDBOX_APPLICATION_ID")
+    return [
+        {**row, "autopilot": row["application_id"] in enabled}
+        for row in result.data if row["application_id"] != retired
+    ]

@@ -13,11 +13,9 @@ from postgrest.exceptions import APIError
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app.api.sandbox import sandbox_request
 from app.auth import get_current_user_id
 from app.database import supabase
 from app.schemas.agent import AgentStatus
-from app.schemas.sandbox import SandboxStatus
 
 
 router = APIRouter()
@@ -54,11 +52,6 @@ def load_snapshot(application_id: UUID, owner_id: UUID) -> dict:
         raise HTTPException(status_code=404, detail="Application not found.")
 
     snapshot["agents"] = [AgentStatus.model_validate(agent).model_dump(mode="json") for agent in snapshot["agents"]]
-    try:
-        sandbox = sandbox_request(application_id, owner_id, "GET", "status", SandboxStatus)
-        snapshot["sandbox"] = sandbox.model_dump(mode="json")
-    except HTTPException:
-        snapshot["sandbox"] = None
     return snapshot
 
 
@@ -68,8 +61,6 @@ def snapshot_changes(previous: dict, current: dict):
         for item in current[collection]:
             if existing.get(item[identifier]) != item:
                 yield event_type, item
-    if previous.get("sandbox") != current.get("sandbox"):
-        yield "sandbox.updated", {"status": current.get("sandbox")}
 
 
 async def send_event(socket: WebSocket, application_id: UUID, event_type: str, data: dict):

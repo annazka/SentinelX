@@ -26,7 +26,7 @@ def run() -> None:
     api = AgentAPI(settings)
     collector = Collector(settings)
     executor = None
-    if settings.application_integration or (settings.sandbox_control_url and settings.sandbox_control_token):
+    if settings.application_integration:
         executor = ActionExecutor(settings, api)
         executor.recover_interrupted()
     signal.signal(signal.SIGINT, _stop)
