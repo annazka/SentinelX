@@ -21,7 +21,7 @@
     <a href="#sandbox">Sandbox</a>
     <a href="#policy">Policy</a>
   </nav>
-  <p><span class="tag">Simulation</span><a id="agent" href="#sandbox" role="status"></a></p>
+  <p><span class="tag" id="mode">Simulation</span><a id="agent" href="#sandbox" role="status"></a><button id="signout" hidden>Sign out</button></p>
 </header>
 
 <main id="main">
@@ -55,7 +55,7 @@
       <div id="quick"></div>
     </div>
     <div id="working" hidden>
-      <h2>Proof before reopening</h2>
+      <h2 id="proof">Proof before reopening</h2>
       <ul id="checks" class="checks"></ul>
       <h2>What the agent did</h2>
       <ol id="activity" class="log"></ol>
@@ -71,6 +71,13 @@
 
   <section class="more" id="more" data-view="overview"></section>
 
+  <form class="signin" id="signin" data-view="signin" hidden>
+    <label>Email<input id="email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <p id="signin-error" role="alert"></p>
+    <div class="actions"><button class="btn primary">Sign in</button><a class="btn" href="?demo">Open the simulation</a></div>
+  </form>
+
   <section class="split" data-view="incidents" hidden>
     <div id="history"></div>
     <article id="report" aria-live="polite"></article>
@@ -85,7 +92,9 @@
   </section>
   <section data-view="policy" id="rules" class="rules" hidden></section>
 </main>
+<script src="config.js"></script>
 <script src="data.js"></script>
+<script src="live.js"></script>
 <script src="app.js"></script>
 <script src="x3d.js"></script>
 </body>

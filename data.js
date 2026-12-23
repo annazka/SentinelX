@@ -1,4 +1,4 @@
-// Simulated data. A real local agent would replace this file and send the same shapes.
+// Data for the simulation. Live mode only uses SERVICES.
 const SERVICES = [
   { id: 'auth', name: 'Login', base: 120 },
   { id: 'db', name: 'Database', base: 35 },

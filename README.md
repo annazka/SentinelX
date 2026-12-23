@@ -2,7 +2,7 @@
 
 A dashboard for a self-healing security agent. It shows a failure being detected, diagnosed, contained, repaired and verified.
 
-**Status: simulation.** There is no real local agent or AI yet. Incidents, causes, checks and response times are scripted.
+**Status: simulation by default.** Incidents, causes, checks and response times are scripted. Live mode connects to the backend, but has only been tested against a stand-in for it.
 
 ## Run
 Open `index.html` in a browser. There is nothing to install. The 3D X loads three.js from a CDN; without internet a flat X takes its place.
@@ -18,6 +18,8 @@ Open `index.html` in a browser. There is nothing to install. The 3D X loads thre
 | File | What to change there |
 | --- | --- |
 | `data.js` | Services, failure scenarios and policy rules |
+| `config.js` | Backend address. Empty means simulation |
+| `live.js` | The connection to the backend |
 | `app.js` | Incident flow (`runScenario`) and rendering |
 | `x3d.js` | The 3D X. Each arm is one service and breaks away when that service fails |
 | `style.css` | Colours (top of the file) and layout |
@@ -28,13 +30,27 @@ Top left is the web server, top right login, bottom left payments, bottom right 
 
 While the agent works, the X turns into what is happening (`shapeNow` in `app.js`): a magnifying glass while it looks for the cause, a padlock when access is closed, a question mark when it needs you, a gear during the repair, then the X again, one part for each check that passes. The shapes are small drawings in `SHAPES` in `x3d.js`.
 
-## Connecting a real agent
-`runScenario` in `app.js` plays an incident with timers. Replace those timers with events from the agent, and update:
-- `state.status[service]`: `ok`, `down` or `guard` (blocked safely)
-- `state.series[service]`: response times in ms, `null` when there is no response
-- `inc.status`: `detected`, `analyzing`, `containing`, `awaiting_approval`, `repairing`, `verifying`, `resolved`, `rejected` or `escalated`
-- `inc.failed`: `true` when a check has failed
-- `state.agent`: `online` and `lastSeen`, through `setAgent()`
-- `inc.passed`: how many checks have passed
+## Live mode
+The dashboard can also run on the FastAPI backend instead of the simulation. The label at the top then says **Live**.
 
-Then call `render()`. Wrap any new text from logs or AI in `esc()` before adding it to the page.
+1. Fill in `config.js`: the backend address, the Supabase URL and the Supabase **publishable** key. Never put the secret key or the Gemini key there.
+2. Serve this folder, for example with `python -m http.server 5178`, and open `http://localhost:5178`.
+3. Sign in with a Supabase user who owns an application in the backend.
+
+If the dashboard and the backend have different addresses, the backend must allow the dashboard's address (CORS). Add `?demo` to the address to open the simulation without changing `config.js`.
+
+What the dashboard does with the backend:
+
+| When | Request |
+| --- | --- |
+| Every 2.5 seconds while the tab is visible | `GET /applications` (until one is found), `/applications/{id}/agents`, `/applications/{id}/logs`, `/applications/{id}/sandbox/status`, `/incidents`, `/incidents/{id}/report` |
+| A new incident has never been analysed | `POST /incidents/{id}/analyze`, once. This calls Gemini. After a failure you choose **Analyze again** |
+| An action has been proposed | `POST /actions/{id}/validate` |
+| You decide | `POST /actions/{id}/approve` or `/reject` |
+| You use the Sandbox page | `POST /applications/{id}/sandbox/trigger` or `/reset` |
+
+It shows the newest application of the signed-in user. An agent counts as offline after 120 seconds without a heartbeat, as in the backend. The chart reads response times from the agent's health check logs; the web server has no health check.
+
+The backend keeps one open incident per kind of failure. An incident that was rejected or failed stays open, so that failure cannot be started again until the incident is closed in the database. Resetting the sandbox does not close it.
+
+`live.js` turns the backend's answers into the objects that `app.js` draws. Text from logs and AI goes through `esc()` before it reaches the page; keep it that way.
