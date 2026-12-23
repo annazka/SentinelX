@@ -18,7 +18,7 @@ export default function Access() {
     const confirmation = new URLSearchParams(location.hash.slice(1));
     if (confirmation.has("access_token") || confirmation.has("error_description")) {
       history.replaceState(null, "", "/#masuk");
-      setMessage(confirmation.get("error_description") || "Email terkonfirmasi. Silakan masuk.");
+      setMessage(confirmation.get("error_description") || "Email confirmed. You can sign in now.");
       document.getElementById("masuk")?.scrollIntoView();
     }
   }, []);
@@ -40,13 +40,13 @@ export default function Access() {
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
-        setMessage(response.status >= 500 ? "Layanan autentikasi sedang tidak tersedia." : signup ? "Pendaftaran gagal. Periksa email dan kata sandi." : "Email atau kata sandi tidak valid.");
+        setMessage(response.status >= 500 ? "Sign-in is unavailable right now. Try again later." : signup ? "Could not create the account. Check your email and password." : "Wrong email or password.");
         return;
       }
       const session = await response.json();
       if (!session.access_token) {
         setSignup(false);
-        setMessage("Buka tautan konfirmasi di email, lalu masuk.");
+        setMessage("Open the confirmation link in your email, then sign in.");
         return;
       }
       sessionStorage.setItem(sessionKey, JSON.stringify({
@@ -54,30 +54,32 @@ export default function Access() {
       }));
       location.assign(`${dashboardPath}?setup=1`);
     } catch {
-      setMessage("Gagal terhubung ke layanan autentikasi. Coba lagi.");
+      setMessage("Could not reach the sign-in service. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="section access shell" id="masuk">
+    <section className="access" id="masuk" aria-labelledby="masuk-title">
       <Script src="/dashboard/config.js" onReady={() => {
         if (typeof CONFIG !== "undefined" && CONFIG.supabaseUrl && CONFIG.supabaseKey && CONFIG.apiUrl) setConfiguration(CONFIG);
-        else setMessage("Dashboard live belum dikonfigurasi.");
-      }} onError={() => setMessage("Konfigurasi dashboard belum bisa dimuat.")} />
-      <h2>{signup ? "Buat akun SentinelX" : "Masuk ke dashboard"}</h2>
-      {signedIn ? <a className="button primary" href={dashboardPath}>Lanjut ke dashboard <span aria-hidden="true">↗</span></a> : (
+        else setMessage("The live dashboard is not configured yet.");
+      }} onError={() => setMessage("Could not load the dashboard configuration.")} />
+      <h2 id="masuk-title">{signup ? "Create your account" : "Sign in to the dashboard"}</h2>
+      <div>
+      {signedIn ? <a className="btn primary" href={dashboardPath}>Continue to the dashboard</a> : (
         <form onSubmit={submit}>
           <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-          <label>Kata sandi<input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={signup ? 8 : undefined} required /></label>
+          <label>Password<input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={signup ? 8 : undefined} required /></label>
           <div className="actions">
-            <button className="button primary" type="submit" disabled={busy || !configuration}>{busy ? "Memproses…" : signup ? "Daftar" : "Masuk"}</button>
-            <button className="button outline" type="button" disabled={busy} onClick={() => { setSignup(!signup); setMessage(""); }}>{signup ? "Sudah punya akun" : "Buat akun"}</button>
+            <button className="btn primary" type="submit" disabled={busy || !configuration}>{busy ? "Working…" : signup ? "Create account" : "Sign in"}</button>
+            <button className="btn" type="button" disabled={busy} onClick={() => { setSignup(!signup); setMessage(""); }}>{signup ? "I have an account" : "Create an account"}</button>
           </div>
         </form>
       )}
       <p className="feedback" role="status">{message}</p>
+      </div>
     </section>
   );
 }

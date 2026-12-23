@@ -12,7 +12,8 @@ Add the Vercel web origin to the backend's `SENTINELX_ALLOWED_ORIGINS` and the w
 
 | Path | Purpose |
 | --- | --- |
-| `app/` | Landing page, sign-in and browser configuration endpoint |
+| `app/` | Landing page, sign-in and browser configuration endpoint. `ascii-x.jsx` draws the X from log lines |
+| `public/landing/` | Dashboard pictures on the landing page, taken with sample data |
 | `public/dashboard/` | Dashboard, agent management and interactive X assets |
 | `backend/` | FastAPI and Autopilot |
 | `agent/` | Monitoring and mitigation on the application network |
