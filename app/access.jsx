@@ -52,7 +52,7 @@ export default function Access() {
       sessionStorage.setItem(sessionKey, JSON.stringify({
         token: session.access_token, refresh: session.refresh_token, until: Date.now() + session.expires_in * 1000,
       }));
-      location.assign(dashboardPath);
+      location.assign(`${dashboardPath}?setup=1`);
     } catch {
       setMessage("Gagal terhubung ke layanan autentikasi. Coba lagi.");
     } finally {

@@ -27,7 +27,7 @@ function flatX(gaps) {
 }
 
 const state = {
-  selected: 'auth',
+  selected: SERVICES.find((s) => s.id === new URLSearchParams(location.search).get('service'))?.id || 'auth',
   status: Object.fromEntries(SERVICES.map((s) => [s.id, 'ok'])),
   series: Object.fromEntries(SERVICES.map((s) => [s.id, []])),
   run: null,       // the incident being handled

@@ -13,6 +13,13 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
+#onboarding { width: min(620px, calc(100% - 32px)); max-height: calc(100% - 32px); margin: auto; padding: 24px; color: var(--text); background: var(--panel); border: 1px solid var(--raised); border-radius: 16px; }
+#onboarding::backdrop { background: #000b; }
+#onboarding form, #onboarding-install { display: grid; gap: 14px; margin-top: 16px; }
+#onboarding label { display: grid; gap: 4px; }
+#onboarding input, #onboarding select, #onboarding textarea { width: 100%; color: var(--text); background: var(--ground); border: 1px solid var(--soft); border-radius: 8px; padding: 8px; font: inherit; }
+#onboarding-command { min-height: 9rem; }
+#onboarding-status { margin-block: 12px; color: var(--soft); }
 html { background: var(--ground); }
 body { color: var(--text); font: 16px/24px Geologica, system-ui, sans-serif; font-variant-numeric: tabular-nums; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 h1 { font-weight: 600; font-size: clamp(44px, 4.9vw, 84px); line-height: .98; letter-spacing: -.045em; text-wrap: balance; }

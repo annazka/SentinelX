@@ -170,7 +170,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
       const ms = l.message.match(/HTTP [1-4]\d\d; latency (\d+)ms/)?.[1];
       (bySource[l.source] ||= []).push({ ms: ms ? Number(ms) : null, at: clock(l.timestamp) });
     }
-    for (const { service: id, source } of Object.values(KINDS)) {
+    const monitoredSources = [...Object.values(KINDS), { service: 'web', source: 'application' }];
+    for (const { service: id, source } of monitoredSources) {
       (bySource[source] || []).forEach((check, round) => { // round 0 is the newest
         const bar = ((found[id] ||= [])[round] ||= { ...check });
         bar.ms = bar.ms === null || check.ms === null ? null : Math.max(bar.ms, check.ms);
@@ -386,6 +387,16 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
     rotate: async (id) => api(inApp(`/${id}/rotate`), {}),
     revoke: async (id) => { await api(inApp(`/${id}/revoke`), {}); },
   };
+  const onboarding = {
+    createApplication: (name) => api('/applications', { name }),
+    registerAgent: (id) => api(`/applications/${id}/agents`, {}),
+    readAgents: (id) => api(`/applications/${id}/agents`),
+    openOverview(id, source) {
+      sessionStorage.setItem(APP_KEY, id);
+      const service = Object.values(KINDS).find((kind) => kind.source === source)?.service || 'web';
+      location.replace(`/dashboard/index.html?service=${service}#overview`);
+    },
+  };
 
   function start() {
     state.agent = { online: false, lastSeen: null };
@@ -435,7 +446,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   }
 
   return {
-    fleet, start, headline, poke, chart, rules: RULES_LIVE,
+    fleet, onboarding, start, headline, poke, chart, rules: RULES_LIVE,
     steps: ['Detect', 'Diagnose', 'Approve', 'Protect', 'Verify'],
     get signedIn() { return !!session; },
     get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },
