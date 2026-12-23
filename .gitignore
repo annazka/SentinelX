@@ -1,2 +1,39 @@
 .taste-skill/
 .claude/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Next.js and Node.js
+node_modules/
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+.sentinelx-agent.sqlite
+application.integration.json
+
+# Logs and generated files
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# Editor and operating system
+.DS_Store
+Thumbs.db
+.idea/

@@ -1,0 +1,70 @@
+{
+  "application_id": "00000000-0000-0000-0000-000000000000",
+  "base_url": "https://your-application.example.com",
+  "actions": {
+    "enable_fail_closed": {
+      "apply_path": "/ops/sentinelx/auth/fail-closed",
+      "rollback_path": "/ops/sentinelx/auth/rollback",
+      "checks": [
+        {"name": "public_service", "category": "functionality", "path": "/health", "expected_status": 200},
+        {"name": "private_access_denied", "category": "security", "path": "/api/private", "expected_status": 401}
+      ]
+    },
+    "enter_database_limited_mode": {
+      "apply_path": "/ops/sentinelx/database/limited-mode",
+      "rollback_path": "/ops/sentinelx/database/rollback",
+      "checks": [
+        {"name": "safe_reads", "category": "functionality", "path": "/checks/database/read", "expected_status": 200, "expected_json": {"readable": true}},
+        {"name": "unsafe_writes_blocked", "category": "security", "path": "/checks/database/write-policy", "expected_status": 200, "expected_json": {"unsafe_write_blocked": true}}
+      ]
+    },
+    "open_circuit_breaker": {
+      "apply_path": "/ops/sentinelx/upstream/open-circuit",
+      "rollback_path": "/ops/sentinelx/upstream/rollback",
+      "checks": [
+        {"name": "fallback_available", "category": "functionality", "path": "/checks/upstream/fallback", "expected_status": 200, "expected_json": {"fallback_available": true}},
+        {"name": "uncertain_payment_blocked", "category": "security", "path": "/checks/upstream/payment-policy", "expected_status": 200, "expected_json": {"unsafe_payment_blocked": true}}
+      ]
+    },
+    "apply_resource_limits": {
+      "apply_path": "/ops/sentinelx/resources/limit",
+      "rollback_path": "/ops/sentinelx/resources/rollback",
+      "checks": [
+        {"name": "normal_capacity", "category": "functionality", "path": "/checks/resources/normal", "expected_status": 200},
+        {"name": "excess_capacity_rejected", "category": "security", "path": "/checks/resources/excess", "expected_status": 429}
+      ]
+    },
+    "enable_safe_error_handler": {
+      "apply_path": "/ops/sentinelx/errors/safe-handler",
+      "rollback_path": "/ops/sentinelx/errors/rollback",
+      "checks": [
+        {"name": "normal_request", "category": "functionality", "path": "/health", "expected_status": 200},
+        {"name": "error_redacted", "category": "security", "path": "/checks/errors/invalid-request", "expected_status": 400, "forbidden_text": ["Traceback", "SECRET_CANARY"], "expected_json": {"error": "invalid_request"}}
+      ]
+    },
+    "rollback_failed_transaction": {
+      "apply_path": "/ops/sentinelx/transactions/recover",
+      "rollback_path": "/ops/sentinelx/transactions/rollback",
+      "checks": [
+        {"name": "ledger_readable", "category": "functionality", "path": "/checks/transactions/read", "expected_status": 200},
+        {"name": "ledger_integrity", "category": "security", "path": "/checks/transactions/integrity", "expected_status": 200, "expected_json": {"consistent": true}}
+      ]
+    },
+    "enforce_idempotency_guard": {
+      "apply_path": "/ops/sentinelx/concurrency/idempotency",
+      "rollback_path": "/ops/sentinelx/concurrency/rollback",
+      "checks": [
+        {"name": "operation_available", "category": "functionality", "path": "/checks/concurrency/normal", "expected_status": 200},
+        {"name": "duplicate_operation_prevented", "category": "security", "path": "/checks/concurrency/duplicate", "expected_status": 200, "expected_json": {"executions": 1}}
+      ]
+    },
+    "enable_exception_validation": {
+      "apply_path": "/ops/sentinelx/validation/enable",
+      "rollback_path": "/ops/sentinelx/validation/rollback",
+      "checks": [
+        {"name": "valid_request", "category": "functionality", "path": "/checks/validation/valid", "expected_status": 200},
+        {"name": "missing_parameter_handled", "category": "security", "path": "/checks/validation/missing", "expected_status": 422, "forbidden_text": ["Traceback"]}
+      ]
+    }
+  }
+}
