@@ -16,13 +16,13 @@ as $$
     select case
         when p_level not in ('WARNING', 'ERROR', 'CRITICAL') then null
         when p_source ~* '(^|[^a-z0-9])(auth|authentication|identity|login)([^a-z0-9]|$)'
-            and p_message ~* '(timeout|timed out|unavailable|service down|connection refused|crash|out of memory|503)'
+            and p_message ~* '(timeout|timed out|unavailable|service down|connection refused|crash|out of memory|503|health check.*returned HTTP 5[0-9]{2})'
             then 'authentication_failure'
         when p_source ~* '(^|[^a-z0-9])(db|database|postgres|postgresql|mysql)([^a-z0-9]|$)'
-            and p_message ~* '(connection.*(lost|refused|failed|timeout|reset)|timeout.*connection|timed out|database.*(down|unavailable)|pool.*(exhausted|timeout))'
+            and p_message ~* '(connection.*(lost|refused|failed|timeout|reset)|timeout.*connection|timed out|database.*(down|unavailable)|pool.*(exhausted|timeout)|health check.*(returned HTTP 5[0-9]{2}|timeout|unavailable))'
             then 'database_failure'
         when p_source ~* '(^|[^a-z0-9])(external[_ -]?api|upstream|payments?|third[_ -]?party)([^a-z0-9]|$)'
-            and p_message ~* '(timeout|timed out|503|502|504|service unavailable|connection refused|bad gateway)'
+            and p_message ~* '(timeout|timed out|503|502|504|service unavailable|connection refused|bad gateway|health check.*(returned HTTP 5[0-9]{2}|unavailable))'
             then 'external_api_failure'
         else null
     end;
