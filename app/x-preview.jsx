@@ -16,8 +16,8 @@ export default function XPreview() {
 
   return (
     <div className="x-preview">
-      <Script src="/dashboard/data.js" onReady={() => setModelReady(true)} />
-      {modelReady && <Script src="/dashboard/x3d.js" />}
+      <Script src="/preview/mark.js" onReady={() => setModelReady(true)} />
+      {modelReady && <Script src="/preview/x3d.js" />}
       <div className="x-stage" ref={stage} data-service={service}>
         <canvas id="x3d" aria-hidden="true" />
         <svg className="x-fallback" viewBox="0 0 256 256" aria-hidden="true">

@@ -27,7 +27,7 @@ function flatX(gaps) {
 }
 
 const state = {
-  selected: SERVICES.find((s) => s.id === new URLSearchParams(location.search).get('service'))?.id || 'auth',
+  selected: ({auth: 'auth', database: 'db', external_api: 'payments', transaction_corruption: 'db', race_condition: 'db'}[CONFIG.source] || 'web'),
   status: Object.fromEntries(SERVICES.map((s) => [s.id, 'ok'])),
   series: Object.fromEntries(SERVICES.map((s) => [s.id, []])),
   run: null,       // the incident being handled
@@ -75,8 +75,9 @@ function renderServices() {
     const st = state.status[id], ms = state.series[id].at(-1);
     if (live) {
       b.setAttribute('aria-pressed', id === state.selected);
-      b.className = st === 'ok' || !live.fresh ? '' : 'bad';
-      b.lastChild.textContent = !live.fresh ? 'No live data' : { ok: 'No open incident', down: 'Failing', guard: 'Safeguard on' }[st];
+      const check = live.latestCheck(id);
+      b.className = live.fresh && (st === 'down' || check?.ms === null) ? 'bad' : '';
+      b.lastChild.textContent = !live.fresh ? 'No live data' : st === 'guard' ? 'Safeguard on' : st === 'down' || check?.ms === null ? 'Failing' : check ? `${check.ms} ms` : 'No health checks';
       return;
     }
     b.className = st === 'ok' || !state.agent.online ? '' : 'bad';
@@ -340,10 +341,6 @@ function route() {
     $('detail').textContent = 'The deployment is missing its API or authentication configuration.';
     document.querySelector('nav').hidden = true;
     document.querySelectorAll('[data-view]').forEach((section) => { section.hidden = true; });
-    return;
-  }
-  if (!live.signedIn && location.pathname === '/dashboard/index.html') {
-    location.replace('/#masuk');
     return;
   }
   const view = currentView();

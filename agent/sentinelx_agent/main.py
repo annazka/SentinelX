@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import signal
 import time
+from pathlib import Path
 
 from .api import AgentAPI, AgentAPIError
 from .collectors import Collector
@@ -20,9 +21,9 @@ def _stop(_signum: int, _frame: object) -> None:
     stopping = True
 
 
-def run() -> None:
+def run(env_file: Path | None = None) -> None:
     global stopping
-    settings = load_settings()
+    settings = load_settings(env_file)
     api = AgentAPI(settings)
     collector = Collector(settings)
     executor = None

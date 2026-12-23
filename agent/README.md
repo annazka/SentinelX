@@ -1,5 +1,11 @@
 # SentinelX Local Agent
 
+## CLI quick start
+
+Install with `pipx install "git+https://github.com/annazka/SentinelX.git#subdirectory=agent"`. From the application's directory, run `sentinelx init`, or first use `sentinelx init --signup` for a new account. Enter the actual health endpoint and optionally an existing log file. Then run `sentinelx start` and, from another terminal in the same directory, `sentinelx dashboard`. The dashboard binds to localhost only. Use `sentinelx status` to check the target and backend.
+
+For an existing application-specific mitigation contract, run `sentinelx integrate application.integration.json` and provide the dedicated control and optional probe token. The CLI validates the configuration locally. Test the actual endpoints before enabling Autopilot for the registered application on the backend.
+
 The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.
 
 ## Configure

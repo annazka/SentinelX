@@ -167,7 +167,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
     const bySource = {}, found = {};
     for (const l of logs) {
       if (!l.message.startsWith('Health check ')) continue;
-      const ms = l.message.match(/HTTP [1-4]\d\d; latency (\d+)ms/)?.[1];
+      const ms = l.message.match(/passed with HTTP [23]\d\d; latency (\d+)ms/)?.[1];
       (bySource[l.source] ||= []).push({ ms: ms ? Number(ms) : null, at: clock(l.timestamp) });
     }
     const monitoredSources = [...Object.values(KINDS), { service: 'web', source: 'application' }];
@@ -213,7 +213,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
       const applications = await api('/applications');
       if (!session) return;
       state.fleet.apps = applications;
-      const preferred = sessionStorage.getItem(APP_KEY);
+      const preferred = sessionStorage.getItem(APP_KEY) || CONFIG.applicationId;
       app = applications.find((item) => item.application_id === preferred) || applications[0];
       const selector = $('live-application');
       selector.replaceChildren(...applications.map((item) => new Option(item.name, item.application_id)));
@@ -223,13 +223,13 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
     if (!app) { loaded = true; return; }
     const base = `/applications/${app.application_id}`;
     const [agents, incidents, logs] = await Promise.all([
-      api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=200`), optional(`${base}/logs?${state.metric === 'response' ? 'limit=200' : 'source=system&limit=60'}`),
+      api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=200`), optional(`${base}/logs?limit=200`),
     ]);
     if (!session) return;
     Object.assign(state.fleet, { agents, app });
     const seen = (a) => Date.parse(a.last_seen_at || 0);
     agent = agents.filter((a) => !a.revoked_at).sort((a, b) => seen(b) - seen(a))[0];
-    [list, samples] = [agent ? incidents.filter((i) => i.agent_id === agent.agent_id) : [], { ...samples, host: readMetrics(logs || []), ...(state.metric === 'response' && readChecks(logs || [])) }];
+    [list, samples] = [agent ? incidents.filter((i) => i.agent_id === agent.agent_id) : [], { host: readMetrics(logs || []), ...readChecks(logs || []) }];
     state.agent = {
       online: !!agent && (agent.connection_status ? agent.connection_status === 'online' : agent.status !== 'offline' && Date.now() - seen(agent) < OFFLINE_AFTER),
       lastSeen: agent?.last_seen_at ? clock(agent.last_seen_at) : null,
@@ -342,11 +342,17 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   function headline() {
     if (!loaded) return lost ? ['No connection.', 'The backend is not answering. Trying again.'] : ['Connecting.', 'Loading your incidents.'];
     if (lost) return ['Reconnecting.', `The backend is not answering. What you see here is from ${lastUpdate}.`];
-    if (!app) return ['No application yet.', 'Register an application on the Agents page, then connect an agent to it.'];
-    if (!agent) return ['No agent yet.', `Register an agent for ${app.name} on the Agents page to start watching it.`];
+    if (!app) return ['No application yet.', 'Run sentinelx init in your application directory.'];
+    if (!agent) return ['No agent yet.', `Run sentinelx init for ${app.name} to register an agent.`];
     const inc = state.last, { online, lastSeen } = state.agent;
     const away = online ? '' : lastSeen ? ` The agent is offline, last seen at ${lastSeen}.` : ' The agent has not connected yet.';
-    if (!inc) return online ? ['All clear.', `${app.name} has no open incident and the agent is watching.`] : ['Agent offline.', away.trim()];
+    if (!inc) {
+      if (!online) return ['Agent offline.', away.trim()];
+      if (SERVICES.some((s) => samples[s.id]?.at(-1)?.ms === null)) {
+        return ['Health check failed.', `${app.name} has a failed check. Review the monitored services.`];
+      }
+      return ['Monitoring.', `${app.name} has no open incident and the agent is watching.`];
+    }
     const problem = problems.get(inc.id);
     if (inc.status === 'escalated') return ['Needs a person.', inc.why + away];
     if (inc.status === 'resolved') return ['Resolved.', `The safeguard for ${service(inc.scenario.service).name} works. ${inc.passed} of ${inc.scenario.checks.length} checks passed.${away}`];
@@ -382,22 +388,9 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   const choose = (id) => { sessionStorage.setItem(APP_KEY, id); location.reload(); };
   const fleet = {
     choose,
-    addApp: async (name) => choose((await api('/applications', { name })).application_id),
-    addAgent: async () => api(inApp(''), {}),
     rotate: async (id) => api(inApp(`/${id}/rotate`), {}),
     revoke: async (id) => { await api(inApp(`/${id}/revoke`), {}); },
   };
-  const onboarding = {
-    createApplication: (name) => api('/applications', { name }),
-    registerAgent: (id) => api(`/applications/${id}/agents`, {}),
-    readAgents: (id) => api(`/applications/${id}/agents`),
-    openOverview(id, source) {
-      sessionStorage.setItem(APP_KEY, id);
-      const service = Object.values(KINDS).find((kind) => kind.source === source)?.service || 'web';
-      location.replace(`/dashboard/index.html?service=${service}#overview`);
-    },
-  };
-
   function start() {
     state.agent = { online: false, lastSeen: null };
     document.body.classList.add('is-live');
@@ -446,13 +439,14 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   }
 
   return {
-    fleet, onboarding, start, headline, poke, chart, rules: RULES_LIVE,
+    fleet, start, headline, poke, chart, rules: RULES_LIVE,
     steps: ['Detect', 'Diagnose', 'Approve', 'Protect', 'Verify'],
     get signedIn() { return !!session; },
     get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },
     get fresh() { return loaded && !lost && state.agent.online; },
     get autopilot() { return !!app?.autopilot; },
     get canDecide() { return loaded && !lost && !app?.autopilot; },
+    latestCheck(id) { return samples[id]?.at(-1); },
     open(inc) { openId = inc.id; state.open = inc; poke(); },
   };
 })() : null;

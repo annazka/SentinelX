@@ -25,6 +25,9 @@ out/
 !.env.example
 !.env.*.example
 .sentinelx-agent.sqlite
+.sentinelx/
+*.egg-info/
+agent/build/
 application.integration.json
 
 # Logs and generated files
