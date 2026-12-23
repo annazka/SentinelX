@@ -41,6 +41,14 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
 #agent { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
 #agent:hover { color: var(--text); }
 #agent.bad { color: var(--red-text); }
+#signout { min-height: 44px; color: var(--soft); }
+#signout:hover { color: var(--text); }
+
+/* Live mode */
+.is-live .controls { grid-template-columns: 1fr; }
+.scenario .state:not(:empty) { margin-top: 8px; color: var(--red-text); }
+#sandbox-note { min-height: 24px; margin-top: 16px; }
+.is-live #more { overflow-wrap: anywhere; }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 12px; background: var(--raised); color: var(--text); font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color .15s, transform .15s; }
@@ -84,7 +92,7 @@ main { flex: 1; padding: 0 var(--gutter) 32px; }
 
 .panel { grid-area: panel; align-self: center; padding: 12px 0; }
 .panel h2 { margin-bottom: 10px; }
-#quick button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 14px 18px; margin-bottom: 8px; border-radius: 16px; background: var(--panel); transition: background-color .15s; }
+#quick button, #quick div { display: flex; align-items: center; gap: 18px; width: 100%; padding: 14px 18px; margin-bottom: 8px; border-radius: 16px; background: var(--panel); transition: background-color .15s; }
 #quick button:hover { background: var(--raised); }
 #quick svg, #history button svg { width: 48px; flex: none; }
 #quick b, #quick small, #history b, #history small { display: block; }
@@ -129,6 +137,12 @@ small { font-size: 15px; line-height: 21px; }
 main:not(.overview) .title { padding: 4vh 0 36px; }
 main:not(.overview) h1 { font-size: clamp(44px, 5vw, 72px); }
 main:not(.overview) #detail { max-width: none; margin: 14px 0 0; }
+main:not(.overview) .approval { margin-top: 24px; }
+
+.signin { max-width: 420px; }
+.signin label { display: block; margin-bottom: 18px; font-weight: 500; }
+.signin input { display: block; width: 100%; min-height: 52px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--raised); color: var(--text); font: inherit; }
+#signin-error { min-height: 24px; margin-bottom: 12px; color: var(--red-text); }
 
 .split { display: grid; grid-template-columns: minmax(300px, 1fr) 2fr; gap: 12px; align-items: start; }
 #history button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 14px 18px; margin-bottom: 8px; border-radius: 16px; background: var(--panel); transition: background-color .15s; }
@@ -186,7 +200,9 @@ h3 { margin: 28px 0 8px; font-size: 18px; font-weight: 500; }
   .title > .actions .btn { width: 100%; }
   .bar p { gap: 10px; }
   .tag { padding: 2px 9px; }
+  .is-live .tag { display: none; }
   .stage { min-height: 0; height: 430px; }
+  #x3d, #flat { inset: 14px calc(-1 * var(--gutter)); width: calc(100% + 2 * var(--gutter)); }
   .services { inset: 0; }
   .services button { padding: 6px 12px; }
   .caption { bottom: 8px; font-size: 14px; line-height: 19px; }

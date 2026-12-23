@@ -47,13 +47,22 @@ const VIEWS = {
   incidents: ['Incidents', 'Everything the agent handled since you opened this page.'],
   sandbox: ['Sandbox', 'Break one part of the demo shop and watch the agent respond.'],
   policy: ['Policy', 'What the agent may do without asking you.'],
+  signin: ['Sign in.', 'Use your SentinelX account to see live incidents.'],
 };
-const currentView = () => (Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
-const STEPS = ['Detect', 'Diagnose', 'Contain', 'Repair', 'Verify'];
+if (live) {
+  VIEWS.incidents[1] = 'Everything the agent has reported.';
+  VIEWS.sandbox[1] = 'Break one part of the sandbox and watch the agent respond.';
+}
+const currentView = () => (live && !live.signedIn ? 'signin' : location.hash === '#signin' ? 'overview' : Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+const STEPS = live?.steps || ['Detect', 'Diagnose', 'Contain', 'Repair', 'Verify'];
 
 // Incident statuses come from the backend contract. The dashboard only maps them to a step.
 const STEP_OF = { detected: 0, analyzing: 1, containing: 2, awaiting_approval: 3, repairing: 3, rejected: 3, verifying: 4, escalated: 4, resolved: 5 };
-const RESULT = { resolved: 'Resolved', rejected: 'Kept closed', escalated: 'Needs a person' };
+const RESULT = { resolved: 'Resolved', rejected: live ? 'Rejected' : 'Kept closed', escalated: 'Needs a person' };
+const resultOf = (inc) => RESULT[inc.status] || 'In progress';
+const proven = (inc) => (inc.scenario.checks.length ? inc.passed / inc.scenario.checks.length : 0);
+const amount = (s) => (s < 100 ? [live ? Math.round(s) : s, 's'] : s < 6000 ? [Math.round(s / 60), 'min'] : s < 172800 ? [Math.round(s / 3600), 'h'] : [Math.round(s / 86400), 'days']);
+const duration = (inc) => (inc.seconds === null ? 'Still open' : amount(inc.seconds).join('\u00a0'));
 const stuck = (inc) => inc.status === 'rejected' || inc.status === 'escalated';
 const canAct = () => state.agent.online && !state.resetting;
 
@@ -64,15 +73,17 @@ function armGap(id) {
   if (!inc || inc.scenario.service !== id || stuck(inc)) return 0.7;
   if (state.status[id] === 'down') return 1;
   if (inc.status !== 'verifying') return inc.status === 'repairing' ? 0.5 : 0.7;
-  return 0.12 + 0.3 * (1 - inc.passed / inc.scenario.checks.length);
+  return 0.12 + 0.3 * (1 - proven(inc));
 }
 
 // The shape of the 3D object: the whole X, or what the agent is doing right now.
 function shapeNow() {
+  if (live) return live.shape();
   const inc = state.last;
   return { analyzing: 'search', containing: 'lock', awaiting_approval: 'ask', repairing: 'gear', verifying: 'x', rejected: 'lock', escalated: 'lock' }[inc?.status] || 'solid';
 }
 function caption() {
+  if (live) return live.caption();
   const inc = state.last, total = inc?.scenario.checks.length;
   if (!state.agent.online) return 'No live data';
   if (inc?.status === 'escalated') return 'Locked, needs a person';
@@ -88,6 +99,12 @@ function renderServices() {
   $('services').querySelectorAll('button').forEach((b) => {
     const { id } = b.dataset;
     const st = state.status[id], ms = state.series[id].at(-1);
+    if (live) {
+      b.setAttribute('aria-pressed', id === state.selected);
+      b.className = st === 'ok' || !live.fresh ? '' : 'bad';
+      b.lastChild.textContent = !live.fresh ? 'No live data' : { ok: 'No open incident', down: 'Failing', guard: 'Safeguard on' }[st];
+      return;
+    }
     b.className = st === 'ok' || !state.agent.online ? '' : 'bad';
     b.setAttribute('aria-pressed', id === state.selected);
     b.lastChild.textContent = !state.agent.online ? 'No live data' : st === 'down' ? 'No response' : st === 'guard' ? 'Closed safely' : ms === null ? 'Starting' : `${ms} ms`;
@@ -97,6 +114,7 @@ function renderServices() {
 function renderChart() {
   const s = service(state.selected), data = state.series[s.id];
   if (!$('chart').children.length) $('chart').innerHTML = '<i></i>'.repeat(60);
+  if (live) { live.chart(); return; }
   data.forEach((v, i) => {
     const bar = $('chart').children[i];
     bar.className = v === null ? 'out' : '';
@@ -112,6 +130,7 @@ function renderChart() {
 }
 
 function checkResult(inc, i) {
+  if (inc.results) return inc.results[i] ? 'Passed' : 'Failed';
   if (i < inc.passed) return 'Passed';
   if (i === inc.passed && inc.status === 'verifying') return inc.failed ? 'Failed' : 'Running';
   if (i === inc.passed && inc.status === 'escalated') return 'Failed';
@@ -130,30 +149,35 @@ function renderIncident() {
   $('more').hidden = !inc || currentView() !== 'overview';
   if (!inc) return;
   const sc = inc.scenario;
-  $('checks').innerHTML = checkList(inc);
-  if ($('activity').children.length !== inc.log.length || inc.log.length === 1) $('activity').innerHTML = logList(inc);
+  $('checks').innerHTML = checkList(inc) || `<li class="waiting"><span>${stuck(inc) ? 'No checks were run' : 'The agent sends its test results here'}</span></li>`;
+  const activity = logList(inc);
+  if ($('activity').innerHTML !== activity) $('activity').innerHTML = activity;
   const rule = RULES.find(([name]) => name === sc.rule)?.[1];
   $('more').innerHTML = `
     <div class="why"><h2>Why it failed</h2>${inc.analysed
       ? `<p class="big">${esc(sc.cause)}</p><p class="soft">${esc(sc.evidence)}</p>`
-      : '<p class="soft">Reading logs and metrics.</p>'}</div>
-    <div class="timer ${inc.status === 'resolved' ? 'over' : ''}"><h2>${esc(service(sc.service).name)} ${inc.status === 'resolved' ? 'was closed for' : 'closed for'}</h2><p><b id="clock"></b> sec</p></div>
-    <div><h2>The repair</h2><p class="big">${esc(inc.analysed ? sc.action : 'Not chosen yet')}</p><p class="soft">${inc.status === 'escalated' ? `Rolled back: ${esc(sc.rollback.toLowerCase())}.` : inc.analysed ? `Policy: ${esc(rule)}. Risk: ${esc(sc.risk.toLowerCase())}.` : 'The agent picks one once the cause is known.'}</p></div>`;
+      : `<p class="soft">${inc.stalled ? 'The analysis did not finish.' : 'Reading logs and metrics.'}</p>`}${inc.ai ? `<p class="soft">${esc(inc.ai.by)}</p>` : ''}</div>
+    <div class="timer ${inc.status === 'resolved' ? 'over' : ''}"><h2>${live ? `Incident ${inc.status === 'resolved' ? 'handled in' : 'open for'}` : `${esc(service(sc.service).name)} ${inc.status === 'resolved' ? 'was closed for' : 'closed for'}`}</h2><p><b id="clock"></b> <span id="unit">sec</span></p></div>
+    <div><h2>${live ? 'The safeguard' : 'The repair'}</h2><p class="big">${esc(inc.analysed ? sc.action : 'Not chosen yet')}</p><p class="soft">${live ? esc(inc.why || (inc.analysed ? `Policy: needs your approval. Risk: ${sc.risk.toLowerCase()}.` : 'The AI picks one once the cause is known.')) : inc.status === 'escalated' ? `Rolled back: ${esc(sc.rollback.toLowerCase())}.` : inc.analysed ? `Policy: ${esc(rule)}. Risk: ${esc(sc.risk.toLowerCase())}.` : 'The agent picks one once the cause is known.'}</p></div>`;
   renderClock();
 }
 
 function renderClock() {
   const inc = state.last;
-  if (inc && $('clock')) $('clock').textContent = Math.round(inc.status === 'resolved' ? inc.seconds : (Date.now() - inc.t0) / 1000);
+  if (!inc || !$('clock')) return;
+  const s = Math.max(0, Math.round(inc.status === 'resolved' ? inc.seconds : (Date.now() - inc.t0) / 1000));
+  const [n, unit] = live ? amount(s) : [s, 's'];
+  $('clock').textContent = n;
+  $('unit').textContent = unit === 's' ? 'sec' : unit;
 }
 
 function renderSteps() {
-  const inc = state.last, at = inc && STEP_OF[inc.status];
+  const inc = state.last, at = inc && (inc.step ?? STEP_OF[inc.status]);
   $('steps').innerHTML = STEPS.map((name, i) => {
     let cls = '', note = '';
     if (inc && i < at) { cls = 'done'; note = 'Done'; }
     else if (inc && i === at) {
-      note = inc.failed ? 'Failed' : { awaiting_approval: 'Needs you', rejected: 'Rejected' }[inc.status] || 'Now';
+      note = inc.failed || inc.stalled ? 'Failed' : { awaiting_approval: 'Needs you', rejected: 'Rejected' }[inc.status] || 'Now';
       cls = note === 'Now' ? 'now' : 'hold';
     }
     return `<li class="${cls}"><b>${name}</b><span>${note}</span></li>`;
@@ -161,6 +185,7 @@ function renderSteps() {
 }
 
 function headline() {
+  if (live) return live.headline();
   const inc = state.last;
   if (state.resetting) return ['Resetting.', 'The sandbox is going back to its starting state.'];
   if (!state.agent.online) {
@@ -190,48 +215,57 @@ function renderHeadline() {
   const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   set('page-title', title);
   set('detail', detail);
-  const { online } = state.agent, asking = state.run?.status === 'awaiting_approval';
+  const { online } = state.agent, current = live ? state.last : state.run, asking = current?.status === 'awaiting_approval';
   document.querySelectorAll('[data-run], #run-main, [data-reset]').forEach((b) => { b.disabled = !!state.run || !canAct(); });
-  document.querySelectorAll('#approve, #reject').forEach((b) => { b.disabled = !online || state.run?.sending; });
-  set('approve', state.run?.sending === 'approve' ? 'Sending' : 'Approve');
-  set('reject', state.run?.sending === 'reject' ? 'Sending' : 'Keep it closed');
+  document.querySelectorAll('#approve, #reject').forEach((b) => { b.disabled = !(live ? live.canDecide : online) || !!current?.sending; });
+  set('approve', current?.sending === 'approve' ? 'Sending' : 'Approve');
+  set('reject', current?.sending === 'reject' ? 'Sending' : live ? 'Reject' : 'Keep it closed');
   set('run-main', !online ? 'Agent is offline' : state.resetting ? 'Resetting' : state.run ? 'The agent is working' : 'Simulate login failure');
   $('run-main').hidden = view !== 'overview' || asking;
   $('reset-main').hidden = view !== 'overview' || !!state.run || !canAct() || SERVICES.every((s) => state.status[s.id] === 'ok');
   $('run-main').classList.toggle('primary', $('reset-main').hidden);
+  if (live) {
+    $('run-main').hidden = view !== 'overview' || !current?.stalled;
+    $('run-main').disabled = false;
+    $('reset-main').hidden = true;
+    set('run-main', 'Analyze again');
+    if (asking) set('approval-title', `${current.scenario.action}?`);
+  }
   $('approval').hidden = !asking;
-  set('agent', online ? 'Agent online' : 'Agent offline');
+  set('agent', live ? live.agentLabel : online ? 'Agent online' : 'Agent offline');
   $('agent').classList.toggle('bad', !online);
-  $('main').classList.toggle('stale', !online);
+  $('main').classList.toggle('stale', live ? !live.fresh : !online);
+  if (live) return;
   set('connection', online ? 'Disconnect agent' : 'Reconnect agent');
   $('fail-next').checked = state.failNext;
   $('fail-next').disabled = !!state.run;
 }
 
-const repairNote = (inc) => ({ rejected: ' (rejected, not run)', escalated: ` (failed a test, rolled back: ${inc.scenario.rollback.toLowerCase()})` }[inc.status] || '');
+const repairNote = (inc) => (live ? (inc.why ? ` (${inc.why})` : '') : { rejected: ' (rejected, not run)', escalated: ` (failed a test, rolled back: ${inc.scenario.rollback.toLowerCase()})` }[inc.status] || '');
 
 function renderHistory() {
   if (!state.history.length) {
-    $('history').innerHTML = `<div class="none">${flatX({})}<p class="big">No incidents yet.</p><p class="soft">Run one from the Sandbox. Its report will appear here.</p><a class="btn" href="#sandbox">Open Sandbox</a></div>`;
+    $('history').innerHTML = `<div class="none">${flatX({})}<p class="big">No incidents yet.</p><p class="soft">${live ? 'When the agent reports a failure, it will appear here.' : 'Run one from the Sandbox. Its report will appear here.'}</p>${live ? '' : '<a class="btn" href="#sandbox">Open Sandbox</a>'}</div>`;
     $('report').hidden = true;
     return;
   }
   const open = state.open;
   $('history').innerHTML = state.history.map((h, i) =>
-    `<button data-report="${i}" aria-pressed="${h === open}">${flatX({ [h.scenario.service]: h.status === 'resolved' ? 0 : 0.8 })}<span><b>${esc(h.scenario.name)}</b>
-     <small>${h.start}, ${h.status === 'resolved' ? `resolved in ${h.seconds}&nbsp;s` : RESULT[h.status].toLowerCase()}</small></span></button>`).join('');
+    `<button data-report="${i}" aria-pressed="${h === open || (!!h.id && h.id === open?.id)}">${flatX({ [h.scenario.service]: h.status === 'resolved' ? 0 : 0.8 })}<span><b>${esc(h.scenario.name)}</b>
+     <small>${h.start}, ${h.status === 'resolved' ? `resolved in ${duration(h)}` : resultOf(h).toLowerCase()}</small></span></button>`).join('');
   $('report').hidden = !open;
   if (!open) return;
   const sc = open.scenario;
   $('report').innerHTML = `
-    <div class="report-head"><div><h2>${esc(sc.name)}</h2><p class="soft">Simulated incident, ${open.start}</p></div><button class="btn" id="download">Download report</button></div>
-    <dl><div><dt>Result</dt><dd>${RESULT[open.status]}</dd></div><div><dt>Duration</dt><dd>${open.seconds} s</dd></div>
+    <div class="report-head"><div><h2>${esc(sc.name)}</h2><p class="soft">${live ? 'Detected' : 'Simulated incident,'} ${open.start}</p></div><button class="btn" id="download">Download report</button></div>
+    <dl><div><dt>Result</dt><dd>${resultOf(open)}</dd></div><div><dt>Duration</dt><dd>${duration(open)}</dd></div>
       <div><dt>Risk</dt><dd>${esc(sc.risk)}</dd></div><div><dt>Checks</dt><dd>${open.passed} of ${sc.checks.length}</dd></div></dl>
     <h3>Root cause</h3><p>${esc(sc.cause)}</p><p class="soft">${esc(sc.evidence)}</p>
-    <h3>Safeguard</h3><p>${esc(sc.guard)}</p>
-    <h3>Repair</h3><p>${esc(sc.action)}${esc(repairNote(open))}</p>
+    ${open.ai ? `<h3>AI analysis</h3><p>${esc(open.ai.text)}</p><p class="soft">${esc(open.ai.by)}</p>` : ''}
+    ${live ? '' : `<h3>Safeguard</h3><p>${esc(sc.guard)}</p>`}
+    <h3>${live ? 'Safeguard' : 'Repair'}</h3><p>${esc(sc.action)}${esc(repairNote(open))}</p>
     <h3>Timeline</h3><ol class="log">${logList(open)}</ol>
-    <h3>Verification</h3><ul class="checks">${checkList(open)}</ul>`;
+    <h3>Verification</h3><ul class="checks">${checkList(open) || '<li class="waiting"><span>No test results</span></li>'}</ul>`;
 }
 
 function render() {
@@ -256,7 +290,7 @@ function setStatus(inc, status, text) {
 }
 
 async function runScenario(id) {
-  if (state.run || !canAct()) return;
+  if (live || state.run || !canAct()) return;
   const sc = SCENARIOS.find((s) => s.id === id);
   const inc = { scenario: sc, status: 'detected', log: [], passed: 0, failed: false, analysed: false, start: time(), t0: Date.now() };
   const failAt = state.failNext ? sc.checks.length - 2 : -1; // which test will fail
@@ -322,7 +356,7 @@ function askApproval(inc) {
 
 // Back to the starting state. Reports of earlier incidents stay.
 async function resetSandbox() {
-  if (state.run || !canAct()) return;
+  if (live || state.run || !canAct()) return;
   state.resetting = true;
   location.hash = 'overview';
   render();
@@ -354,22 +388,22 @@ function report(inc) {
   const sc = inc.scenario;
   return [
     `# Incident report: ${sc.name}`,
-    '(Simulated incident in a sandbox)',
+    ...(live ? [] : ['(Simulated incident in a sandbox)']),
     '',
     `- Started: ${inc.start}`,
-    `- Duration: ${inc.seconds} s`,
+    `- Duration: ${duration(inc)}`,
     `- Risk: ${sc.risk}`,
-    `- Result: ${RESULT[inc.status]}`,
+    `- Result: ${resultOf(inc)}`,
     '',
     `## Root cause\n${sc.cause}\nEvidence: ${sc.evidence}`,
     '',
-    `## Safeguard\n${sc.guard}`,
-    '',
-    `## Repair\n${sc.action}${repairNote(inc)}`,
+    ...(inc.ai ? [`## AI analysis\n${inc.ai.text}\n${inc.ai.by}`, ''] : []),
+    ...(live ? [] : [`## Safeguard\n${sc.guard}`, '']),
+    `## ${live ? 'Safeguard' : 'Repair'}\n${sc.action}${repairNote(inc)}`,
     '',
     `## Timeline\n${inc.log.map((l) => `- ${l.t} ${l.text}`).join('\n')}`,
     '',
-    `## Verification\n${sc.checks.map((c, i) => `- [${i < inc.passed ? 'x' : ' '}] ${c}`).join('\n')}`,
+    `## Verification\n${sc.checks.map((c, i) => `- [${(inc.results ? inc.results[i] : i < inc.passed) ? 'x' : ' '}] ${c}`).join('\n')}`,
   ].join('\n');
 }
 
@@ -378,6 +412,7 @@ $('history').addEventListener('click', (e) => {
   if (!b) return;
   const i = b.dataset.report;
   state.open = state.history[i];
+  if (live) { live.open(state.open); return; }
   renderHistory();
   $('history').querySelector(`[data-report="${i}"]`).focus();
 });
@@ -417,7 +452,7 @@ $('scenarios').innerHTML = SCENARIOS.map((s) =>
   `<div class="scenario">${flatX({ [s.service]: 0.8 })}<div><h2>${s.name}</h2><p>${s.what}</p><p class="soft">${s.guard}${s.approval ? ' The repair needs your approval.' : ''}</p></div>
    <button class="btn" data-run="${s.id}">${s.button}</button></div>`).join('');
 $('rules').innerHTML = [['Automatic', 'On its own'], ['Needs your approval', 'Asks you first'], ['Never', 'Never']].map(([rule, title]) =>
-  `<div><h2>${title}</h2><ul>${RULES.filter((r) => r[1] === rule).map(([a]) => `<li>${a}</li>`).join('')}</ul></div>`).join('');
+  `<div><h2>${title}</h2><ul>${(live?.rules || RULES).filter((r) => r[1] === rule).map(([a]) => `<li>${a}</li>`).join('')}</ul></div>`).join('');
 
 function route() {
   const view = currentView();
@@ -427,14 +462,17 @@ function route() {
     if (a.hash === `#${view}`) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  document.querySelector('nav').hidden = $('signout').hidden = view === 'signin';
+  if (!live) $('signout').hidden = true;
   scrollTo(0, 0);
   render();
+  live?.poke();
 }
 window.addEventListener('hashchange', route);
 
 setInterval(() => {
   renderClock();
-  if (!state.agent.online) return; // no heartbeat, no new numbers
+  if (live || !state.agent.online) return; // no heartbeat, no new numbers
   SERVICES.forEach((s) => {
     const series = state.series[s.id];
     series.push(state.status[s.id] === 'ok' ? jitter(s.base) : null);
@@ -444,5 +482,6 @@ setInterval(() => {
   renderChart();
 }, 1000);
 
+live?.start();
 renderHistory();
 route();

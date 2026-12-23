@@ -1,0 +1,396 @@
+// The real backend. Turns its REST answers into the same shapes the simulation uses, so app.js draws both.
+// `live` is null in the simulation: when config.js is empty, or when the address has ?demo.
+const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new URLSearchParams(location.search).has('demo') ? (() => {
+  const POLL = 2500, OFFLINE_AFTER = 120_000; // the backend also stops trusting a heartbeat after 120 s
+  const KEY = 'sentinelx-session';
+  const KINDS = {
+    authentication_failure: { service: 'auth', source: 'auth', button: 'Crash login', name: 'Login failure', down: 'Login is down.', signs: 'Timeouts, crashes or refused connections in the login service.' },
+    database_failure: { service: 'db', source: 'database', button: 'Cut database', name: 'Database failure', down: 'The database is cut off.', signs: 'Lost connections or an exhausted connection pool.' },
+    external_api_failure: { service: 'payments', source: 'external_api', button: 'Stall payments', name: 'Payment API failure', down: 'Payments are stalled.', signs: 'Timeouts or 502, 503 and 504 answers from the outside API.' },
+  };
+  const ACTIONS = {
+    enable_fail_closed: 'Deny private data until login works',
+    enter_database_limited_mode: 'Put the database in limited mode',
+    open_circuit_breaker: 'Stop calling the payment API',
+  };
+  const RULES_LIVE = [
+    ['Read redacted logs and find the cause', 'Automatic'],
+    ['Test a safeguard after applying it', 'Automatic'],
+    ...Object.values(ACTIONS).map((a) => [a, 'Needs your approval']),
+    ['Run any action outside this list', 'Never'],
+    ['Turn off login checks to restore service', 'Never'],
+  ];
+  const STATUS = { detected: 'detected', investigating: 'analyzing', awaiting_approval: 'awaiting_approval', mitigating: 'repairing', verifying: 'verifying', resolved: 'resolved', escalated: 'escalated' };
+  const EVENTS = {
+    incident_detected: () => 'Detected in the logs',
+    analysis_started: () => 'Analysis started',
+    analysis_completed: (d) => (d.action_id ? `Cause found, risk is ${d.risk}` : 'Analysis done, no safe action found'),
+    analysis_failed: () => 'Analysis failed',
+    analysis_expired: () => 'Analysis took too long',
+    policy_validated: () => 'Policy check passed, waiting for you',
+    policy_rejected: () => 'Policy blocked the action',
+    action_approved: () => 'You approved the safeguard',
+    action_rejected: () => 'You rejected the safeguard',
+    action_dispatched: () => 'The agent took the action',
+    dispatch_policy_rejected: () => 'Policy blocked the action before it ran',
+    action_timed_out: () => 'The agent did not answer in time',
+    action_result_received: (d) => (d.status === 'succeeded' ? 'Safeguard applied' : `Safeguard ${String(d.status).replace('_', ' ')}`),
+    verification_passed: () => 'All checks passed',
+    verification_failed: () => 'A check failed',
+  };
+
+  let session = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+  let app = null, agent = null, loaded = false, lost = false, lastUpdate = '';
+  let sandbox = null, pending = [], acting = '', note = '', list = [], samples = {};
+  let shownId = null, openId = null, sending = null, drawn = '';
+  let timer, busy = false, again = false;
+  const tried = new Set(), problems = new Map(); // analyses started here, and why one failed
+
+  const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB');
+  const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+
+  // ---- Requests
+  async function auth(grant, body) {
+    const r = await fetch(`${CONFIG.supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=${grant}`, {
+      method: 'POST', headers: { apikey: CONFIG.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) throw fail([400, 401, 403].includes(r.status) ? 401 : r.status, 'Sign-in refused');
+    const s = await r.json();
+    session = { token: s.access_token, refresh: s.refresh_token, until: Date.now() + s.expires_in * 1000 };
+    sessionStorage.setItem(KEY, JSON.stringify(session));
+  }
+
+  let renewing = null; // Supabase accepts a refresh token once, so parallel requests share one renewal
+  const renew = () => (renewing ??= auth('refresh_token', { refresh_token: session.refresh }).finally(() => { renewing = null; }));
+
+  async function api(path, body, timeout = 10_000) {
+    if (!session) throw fail(401, 'Signed out');
+    if (session.until - Date.now() < 60_000) await renew();
+    const send = () => fetch(`${CONFIG.apiUrl.replace(/\/$/, '')}/api/v1${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${session?.token}`, ...(body && { 'Content-Type': 'application/json' }) },
+      body: body && JSON.stringify(body), signal: AbortSignal.timeout(timeout),
+    });
+    let r = await send();
+    if (r.status === 401) { await renew(); r = await send(); }
+    if (!r.ok) {
+      const detail = (await r.json().catch(() => ({}))).detail;
+      throw fail(r.status, typeof detail === 'string' ? detail : `The backend answered ${r.status}.`);
+    }
+    return r.json();
+  }
+
+  // ---- Backend answers to what app.js draws
+  function summary(i) {
+    const kind = KINDS[i.scenario];
+    const t0 = Date.parse(i.detected_at);
+    return {
+      id: i.incident_id, status: STATUS[i.status], t0, start: `${day(i.detected_at)}, ${clock(i.detected_at)}`,
+      seconds: i.resolved_at ? Math.max(0, (Date.parse(i.resolved_at) - t0) / 1000) : null,
+      scenario: { ...kind, id: i.scenario, risk: i.risk ? i.risk[0].toUpperCase() + i.risk.slice(1) : 'Unknown', checks: [] },
+      log: [], passed: 0, results: [],
+    };
+  }
+
+  function detailed(r) {
+    const inc = summary(r.incident), sc = inc.scenario;
+    const run = r.analysis_runs.at(-1), found = r.analysis_runs.findLast((x) => x.analysis)?.analysis;
+    const action = r.actions.at(-1), checks = r.verification_results.at(-1)?.checks || [];
+    const approval = action && r.approvals.find((a) => a.action_id === action.action_id);
+    inc.analysed = !!found;
+    inc.actionId = action?.action_id;
+    inc.applied = action?.status === 'succeeded';
+    sc.cause = found?.suspected_cause || 'Not known yet.';
+    sc.evidence = r.evidence.length ? `log: "${r.evidence.at(-1).message.slice(0, 160)}"` : 'No log lines attached.';
+    sc.action = action ? ACTIONS[action.action_type] || action.action_type : 'None';
+    sc.checks = checks.map((c) => (/^[a-z_]+$/.test(c.name) ? c.name[0].toUpperCase() + c.name.slice(1).replaceAll('_', ' ') : c.name)); // the agent sends names like sandbox_service_health
+    inc.results = checks.map((c) => c.passed);
+    inc.passed = inc.results.filter(Boolean).length;
+    inc.ai = found && { text: found.rationale, by: `${found.model}, ${Math.round(found.confidence * 100)}% confident` };
+    inc.log = r.timeline.map((e) => ({ t: clock(e.timestamp), text: EVENTS[e.event_type]?.(e.details) || e.event_type.replaceAll('_', ' ') }));
+
+    // Where it stopped, and why
+    if (inc.status === 'escalated') {
+      if (!action) [inc.step, inc.why] = [1, 'The analysis did not find a safe action.'];
+      else if (approval?.decision === 'rejected') { inc.status = 'rejected'; [inc.step, inc.why] = [2, 'You rejected the safeguard, so nothing was changed.']; }
+      else if (action.status === 'rejected') [inc.step, inc.why] = [2, 'The policy blocked the action, so nothing was changed.'];
+      else if (action.status !== 'succeeded') [inc.step, inc.why] = [3, action.status === 'timed_out' ? 'The agent did not answer in time. The safeguard may not be on.' : 'The agent could not apply the safeguard.'];
+      else [inc.step, inc.why] = [4, `The safeguard is on, but ${inc.passed} of ${checks.length} checks passed.`];
+      inc.failed = inc.status === 'escalated';
+    } else inc.step = { detected: 0, analyzing: 1, awaiting_approval: 2, repairing: 3, verifying: 4, resolved: 5 }[inc.status];
+
+    const expired = run?.status === 'running' && Date.now() - Date.parse(run.started_at) > 600_000; // the backend allows a retry after 10 minutes
+    inc.stalled = (inc.status === 'detected' && (problems.has(inc.id) || run?.status === 'failed') && !(tried.has(inc.id) && !problems.has(inc.id)))
+      || (inc.status === 'analyzing' && expired);
+    if (inc.stalled) inc.step = 1;
+    inc.sent = action?.status === 'executing';
+    if (sending && sending.actionId === inc.actionId && inc.status === 'awaiting_approval') inc.sending = sending.choice;
+    return inc;
+  }
+
+  // The agent logs one health check per service per round: "Health check auth passed with HTTP 200; latency 4ms"
+  function readChecks(logs) {
+    const found = {};
+    for (const l of logs) {
+      const kind = Object.values(KINDS).find((k) => k.source === l.source);
+      if (!kind || !l.message.startsWith('Health check ')) continue;
+      const ms = l.message.match(/HTTP [1-4]\d\d; latency (\d+)ms/)?.[1];
+      (found[kind.service] ||= []).push({ ms: ms ? Number(ms) : null, at: clock(l.timestamp) });
+    }
+    Object.values(found).forEach((s) => s.reverse()); // the backend sends the newest first
+    return found;
+  }
+
+  // A backend without a sandbox still works, so only a lost connection or session counts as an error here.
+  const optional = (path) => api(path).catch((e) => { if (!e.status || e.status === 401) throw e; return null; });
+
+  // ---- Keeping up with the backend
+  async function analyse(id) {
+    tried.add(id);
+    problems.delete(id);
+    poke();
+    try { await api(`/incidents/${id}/analyze`, {}, 150_000); }
+    catch (e) { if (e.status !== 409) problems.set(id, e.status ? e.message : 'The backend did not answer.'); }
+    poke();
+  }
+
+  async function refresh() {
+    app ||= (await api('/applications'))[0];
+    if (!app) { loaded = true; return; }
+    const base = `/applications/${app.application_id}`;
+    const [agents, incidents, box, logs] = await Promise.all([
+      api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=50`), optional(`${base}/sandbox/status`), optional(`${base}/logs?limit=200`),
+    ]);
+    if (!session) return;
+    [list, sandbox, samples] = [incidents, box?.scenarios || null, readChecks(logs || [])];
+    const seen = (a) => Date.parse(a.last_seen_at || 0);
+    agent = agents.filter((a) => !a.revoked_at).sort((a, b) => seen(b) - seen(a))[0];
+    state.agent = {
+      online: !!agent && (agent.connection_status ? agent.connection_status === 'online' : agent.status !== 'offline' && Date.now() - seen(agent) < OFFLINE_AFTER),
+      lastSeen: agent?.last_seen_at ? clock(agent.last_seen_at) : null,
+    };
+
+    // Show what is being handled now, then the one we were following, then whatever still needs a person.
+    const working = list.find((i) => !['resolved', 'escalated'].includes(i.status));
+    // Broken in the sandbox, but not reported by the agent yet
+    pending = Object.keys(KINDS).filter((k) => sandbox?.[k]?.failing && !sandbox[k].mitigated && !openOf(k));
+    const before = shownId;
+    shownId = (working || (pending.length ? null : list.find((i) => i.incident_id === shownId) || list.find((i) => i.status === 'escalated')))?.incident_id;
+    const focus = pending[0] || (shownId !== before && list.find((i) => i.incident_id === shownId)?.scenario);
+    if (focus && focus !== focused) state.selected = KINDS[focus].service;
+    focused = focus || focused;
+    const inIncidents = currentView() === 'incidents';
+    openId ||= shownId || list[0]?.incident_id;
+    const report = shownId && await api(`/incidents/${shownId}/report`);
+    const openReport = !inIncidents || !openId ? null : openId === shownId ? report : await api(`/incidents/${openId}/report`);
+    if (!session) return;
+
+    state.last = report ? detailed(report) : null;
+    if (sending && !state.last?.sending) sending = null;
+    SERVICES.forEach((s) => { state.status[s.id] = 'ok'; });
+    list.filter((i) => i.status !== 'resolved').forEach((i) => { state.status[KINDS[i.scenario].service] = i.status === 'verifying' ? 'guard' : 'down'; });
+    pending.forEach((k) => { state.status[KINDS[k].service] = 'down'; });
+    if (state.last?.applied && state.last.status !== 'resolved') state.status[state.last.scenario.service] = 'guard';
+    state.history = list.map(summary);
+    if (openReport) state.open = detailed(openReport);
+    loaded = true;
+
+    // The two steps the backend leaves to its client
+    const inc = state.last, action = report?.actions.at(-1);
+    if (inc?.status === 'detected' && !report.analysis_runs.length && !tried.has(inc.id)) analyse(inc.id);
+    if (inc?.status === 'analyzing' && action?.status === 'proposed') { await api(`/actions/${action.action_id}/validate`, {}); again = true; }
+  }
+
+  async function poke() {
+    if (busy) { again = true; return; }
+    if (!session) return;
+    clearTimeout(timer);
+    busy = true;
+    try {
+      do { again = false; await refresh(); } while (again && session);
+      lost = false;
+      lastUpdate = time();
+    } catch (e) {
+      if (e.status === 401) signOut('Your session has ended. Sign in again.');
+      else lost = true;
+    }
+    busy = false;
+    if (session) timer = setTimeout(() => (document.hidden ? idle() : poke()), POLL);
+    draw();
+  }
+  const idle = () => { timer = null; }; // a hidden tab stops asking; visibilitychange starts it again
+
+  const openOf = (kind) => list.find((i) => i.scenario === kind && i.status !== 'resolved');
+  let focused = null; // the failure the chart last jumped to, so that it does not undo the visitor's own choice
+
+  function renderSandbox() {
+    const working = list.some((i) => !['resolved', 'escalated'].includes(i.status));
+    const ready = loaded && !lost && !!sandbox;
+    document.querySelectorAll('[data-trigger]').forEach((b) => {
+      const kind = b.dataset.trigger, open = openOf(kind), broken = pending.includes(kind);
+      b.disabled = !ready || !state.agent.online || !!acting || !!open || broken;
+      b.textContent = acting === kind ? 'Sending' : KINDS[kind].button;
+      const why = b.parentElement.querySelector('.state');
+      why.textContent = broken ? 'Broken now. The agent has not reported it yet.' : !open ? '' : open.status === 'escalated'
+        ? 'An earlier incident of this kind still needs a person. A new one cannot start until it is closed.' : 'Being handled now.';
+    });
+    $('live-reset').disabled = !ready || !!acting || working || !Object.values(sandbox).some((s) => s.failing);
+    $('live-reset').textContent = acting === 'reset' ? 'Resetting' : 'Reset sandbox';
+    const text = note || (!loaded || lost ? '' : !sandbox ? 'The backend cannot reach the sandbox, so nothing can be started here.' : !state.agent.online ? 'The agent is offline, so a failure would not be noticed.' : working ? 'Reset is off while an incident is being handled.' : '');
+    if ($('sandbox-note').textContent !== text) $('sandbox-note').textContent = text;
+  }
+
+  // kind: a scenario to break, or 'reset'
+  async function control(kind) {
+    if (acting || !app) return;
+    acting = kind;
+    note = '';
+    renderSandbox();
+    try {
+      await api(`/applications/${app.application_id}/sandbox/${kind === 'reset' ? 'reset' : 'trigger'}`, kind === 'reset' ? {} : { scenario: kind }, 15_000);
+      if (kind !== 'reset') { location.hash = 'overview'; focused = null; }
+    } catch (e) { note = e.status ? e.message : 'The backend did not answer.'; }
+    acting = '';
+    poke();
+  }
+
+  function chart() {
+    const s = service(state.selected), data = samples[s.id] || [];
+    const top = Math.max(1, ...data.map((d) => d.ms || 0));
+    const bars = Array.from({ length: 60 }, (_, i) => data[data.length - 60 + i]);
+    bars.forEach((d, i) => {
+      const bar = $('chart').children[i];
+      bar.className = d && d.ms === null ? 'out' : '';
+      bar.style.height = !d ? '0' : d.ms === null ? '100%' : `${Math.max(4, (d.ms / top) * 70)}%`;
+    });
+    const shown = bars[state.hover ?? 59], name = `${s.name} response`;
+    $('chart-name').textContent = data.length ? `${name}, last ${Math.min(60, data.length)} checks` : name;
+    $('chart-now').className = shown?.ms === null ? 'bad' : '';
+    $('chart-now').textContent = shown ? `${shown.ms === null ? 'Failed' : `${shown.ms} ms`} at ${shown.at}` : data.length ? '' : 'No health checks';
+    $('chart').setAttribute('aria-label', `${s.name}: ${$('chart-now').textContent}`);
+  }
+
+  function draw() {
+    render();
+    if (session) renderSandbox();
+    const next = JSON.stringify([state.history, state.open]);
+    if (next === drawn) return; // redrawing would steal the keyboard focus
+    drawn = next;
+    const at = document.activeElement?.dataset?.report;
+    renderHistory();
+    if (at) $('history').querySelector(`[data-report="${at}"]`)?.focus();
+  }
+
+  async function decide(choice) {
+    const inc = state.last;
+    if (!inc?.actionId || sending) return;
+    sending = { actionId: inc.actionId, choice };
+    inc.sending = choice;
+    problems.delete(inc.id);
+    render();
+    try { await api(`/actions/${inc.actionId}/${choice}`, { reason: null }); }
+    catch (e) { sending = null; problems.set(inc.id, e.status ? e.message : 'The backend did not answer.'); }
+    poke();
+  }
+
+  function signOut(message = '') {
+    session = null;
+    sessionStorage.removeItem(KEY);
+    clearTimeout(timer);
+    app = agent = shownId = openId = sending = sandbox = focused = null;
+    [list, pending, samples, note] = [[], [], {}, ''];
+    loaded = lost = false;
+    tried.clear();
+    problems.clear();
+    Object.assign(state, { last: null, open: null, history: [], agent: { online: false, lastSeen: null } });
+    SERVICES.forEach((s) => { state.status[s.id] = 'ok'; });
+    $('signin-error').textContent = message;
+    route();
+  }
+
+  function headline() {
+    if (!loaded) return lost ? ['No connection.', 'The backend is not answering. Trying again.'] : ['Connecting.', 'Loading your incidents.'];
+    if (lost) return ['Reconnecting.', `The backend is not answering. What you see here is from ${lastUpdate}.`];
+    if (!app) return ['No application yet.', 'Register an application in the backend, then connect an agent to it.'];
+    if (!agent) return ['No agent yet.', `Connect an agent to ${app.name} to start watching it.`];
+    const inc = state.last, { online, lastSeen } = state.agent;
+    const away = online ? '' : lastSeen ? ` The agent is offline, last seen at ${lastSeen}.` : ' The agent has not connected yet.';
+    if (pending.length && !inc) return [KINDS[pending[0]].down, `The sandbox broke it. The agent reports a failure after three failed checks, usually within a minute.${away}`];
+    if (!inc) return online ? ['All clear.', `${app.name} has no open incident and the agent is watching.`] : ['Agent offline.', away.trim()];
+    const problem = problems.get(inc.id);
+    if (inc.status === 'escalated') return ['Needs a person.', inc.why + away];
+    if (inc.status === 'resolved') return ['Resolved.', `The safeguard for ${service(inc.scenario.service).name} works. ${inc.passed} of ${inc.scenario.checks.length} checks passed.${away}`];
+    return [inc.scenario.down, (inc.stalled ? problem || 'The analysis did not finish.' : {
+      detected: 'The agent reported it. The analysis is starting.',
+      analyzing: inc.analysed ? 'The cause is known. The policy is being checked.' : 'The AI is reading the logs to find the cause.',
+      awaiting_approval: problem ? `Your decision was not saved. ${problem}` : 'The AI suggests a safeguard. It needs your approval.',
+      repairing: inc.sent ? 'The agent is applying the safeguard.' : 'You approved it. Waiting for the agent to pick it up.',
+      verifying: 'The safeguard is on. The agent is testing it.',
+      rejected: `${inc.why} It needs a person.`,
+    }[inc.status]) + away];
+  }
+
+  function caption() {
+    const inc = state.last;
+    if (!loaded || lost || !state.agent.online) return 'No live data';
+    if (!inc) return pending.length ? 'Waiting for the agent' : 'Each arm is one service';
+    return { detected: `${service(inc.scenario.service).name} broke away`, analyzing: 'Searching the logs', awaiting_approval: 'Your decision', repairing: 'Applying the safeguard',
+      verifying: 'Testing the safeguard', resolved: 'Each arm is one service', rejected: 'Needs a person', escalated: 'Needs a person' }[inc.status];
+  }
+
+  function shape() {
+    const inc = state.last;
+    if (inc?.status === 'escalated') return inc.applied ? 'lock' : 'solid';
+    return { analyzing: 'search', awaiting_approval: 'ask', repairing: 'lock', verifying: 'x' }[inc?.status] || 'solid';
+  }
+
+  function start() {
+    state.agent = { online: false, lastSeen: null };
+    document.body.classList.add('is-live');
+    $('mode').textContent = 'Live';
+    $('agent').removeAttribute('href');
+    $('proof').textContent = 'Proof that it works';
+    $('approval').querySelector('p').textContent = 'The policy lets this run only after you approve it. Nothing is changed until then.';
+    const rows = Object.values(KINDS), kinds = Object.keys(KINDS);
+    document.querySelector('.controls').innerHTML = `<div><h2>Start over</h2><p class="soft">Makes every service in the sandbox healthy again. Open incidents stay open.</p><button class="btn" id="live-reset">Reset sandbox</button></div>`;
+    document.querySelector('.controls').insertAdjacentHTML('afterend', '<p class="soft" id="sandbox-note" data-view="sandbox" role="status"></p>');
+    $('live-reset').onclick = () => control('reset');
+    $('idle').querySelector('h2').textContent = 'Watching for';
+    $('quick').innerHTML = rows.map((k) => `<div>${flatX({ [k.service]: 0.8 })}<span><b>${k.name}</b><small>${k.signs}</small></span></div>`).join('');
+    $('scenarios').innerHTML = rows.map((k, i) => `<div class="scenario">${flatX({ [k.service]: 0.8 })}<div><h2>${k.name}</h2><p>${k.signs}</p><p class="soft">Safeguard: ${Object.values(ACTIONS)[i].toLowerCase().replace('api', 'API')}.</p><p class="state"></p></div>
+      <button class="btn" data-trigger="${kinds[i]}">${k.button}</button></div>`).join('');
+    $('scenarios').onclick = (e) => { const b = e.target.closest('[data-trigger]'); if (b) control(b.dataset.trigger); };
+    renderSandbox();
+    $('approve').onclick = () => decide('approve');
+    $('reject').onclick = () => decide('reject');
+    $('run-main').onclick = () => { if (state.last?.stalled) analyse(state.last.id); };
+    $('signout').hidden = false;
+    $('signout').onclick = () => signOut();
+    $('signin').onsubmit = async (e) => {
+      e.preventDefault();
+      const button = e.submitter || e.target.querySelector('button');
+      button.disabled = true;
+      $('signin-error').textContent = '';
+      try {
+        await auth('password', { email: $('email').value.trim(), password: $('password').value });
+        e.target.reset();
+        route();
+      } catch (error) {
+        $('signin-error').textContent = error.status === 401 ? 'The email or password is not right.' : 'The sign-in service is not answering. Try again.';
+      }
+      button.disabled = false;
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) poke(); });
+  }
+
+  return {
+    start, headline, caption, shape, poke, chart, rules: RULES_LIVE,
+    steps: ['Detect', 'Diagnose', 'Approve', 'Protect', 'Verify'],
+    get signedIn() { return !!session; },
+    get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },
+    get fresh() { return loaded && !lost && state.agent.online; },
+    get canDecide() { return loaded && !lost; },
+    open(inc) { openId = inc.id; state.open = inc; poke(); },
+  };
+})() : null;
