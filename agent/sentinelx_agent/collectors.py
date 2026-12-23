@@ -20,10 +20,11 @@ class Event:
 
 
 class LogCollector:
-    def __init__(self, paths: tuple[Path, ...], max_bytes_per_file: int = 256 * 1024):
+    def __init__(self, paths: tuple[Path, ...], max_bytes_per_file: int = 256 * 1024, sources: dict[Path, str] | None = None):
         self.paths = paths
         self.max_bytes_per_file = max_bytes_per_file
         self.offsets: dict[Path, int] = {}
+        self.sources = sources or {}
         self._level = re.compile(r"\b(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL)\b", re.I)
 
     def collect(self) -> list[Event]:
@@ -44,7 +45,7 @@ class LogCollector:
                     match = self._level.search(line)
                     level = match.group(1).upper() if match else "INFO"
                     level = {"WARN": "WARNING", "FATAL": "CRITICAL"}.get(level, level)
-                    events.append(Event(level, path.name[:200] or "application", redact(line)[:65536]))
+                    events.append(Event(level, self.sources.get(path, path.name[:200] or "application"), redact(line)[:65536]))
             except FileNotFoundError:
                 continue
             except OSError:
@@ -104,7 +105,7 @@ class MetricsCollector:
 
 class Collector:
     def __init__(self, settings: Settings):
-        self.logs = LogCollector(settings.log_files)
+        self.logs = LogCollector(settings.log_files, sources=dict(settings.log_sources))
         self.health = HealthCollector(settings.health_checks)
         self.metrics = MetricsCollector(settings.cpu_warning_percent, settings.memory_warning_percent)
         self.metrics_enabled = settings.metrics_enabled

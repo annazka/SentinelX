@@ -3,15 +3,26 @@
 const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new URLSearchParams(location.search).has('demo') ? (() => {
   const POLL = 2500, OFFLINE_AFTER = 120_000; // the backend also stops trusting a heartbeat after 120 s
   const KEY = 'sentinelx-session';
+  const APP_KEY = 'sentinelx-application';
   const KINDS = {
-    authentication_failure: { service: 'auth', source: 'auth', button: 'Crash login', name: 'Login failure', down: 'Login is down.', signs: 'Timeouts, crashes or refused connections in the login service.' },
-    database_failure: { service: 'db', source: 'database', button: 'Cut database', name: 'Database failure', down: 'The database is cut off.', signs: 'Lost connections or an exhausted connection pool.' },
-    external_api_failure: { service: 'payments', source: 'external_api', button: 'Stall payments', name: 'Payment API failure', down: 'Payments are stalled.', signs: 'Timeouts or 502, 503 and 504 answers from the outside API.' },
+    authentication_failure: { service: 'auth', source: 'auth', action: 'enable_fail_closed', button: 'Crash login', name: 'Login failure', down: 'Login is down.', signs: 'Timeouts, crashes or refused connections in the login service.' },
+    database_failure: { service: 'db', source: 'database', action: 'enter_database_limited_mode', button: 'Cut database', name: 'Database failure', down: 'The database is cut off.', signs: 'Lost connections or an exhausted connection pool.' },
+    external_api_failure: { service: 'payments', source: 'external_api', action: 'open_circuit_breaker', button: 'Stall payments', name: 'Payment API failure', down: 'Payments are stalled.', signs: 'Timeouts or 502, 503 and 504 answers from the outside API.' },
+    resource_exhaustion: { service: 'web', source: 'resource_exhaustion', action: 'apply_resource_limits', button: 'Exhaust resources', name: 'Resource exhaustion', down: 'Resources are exhausted.', signs: 'Resource pool capacity exceeded.' },
+    sensitive_error_exposure: { service: 'web', source: 'sensitive_error_exposure', action: 'enable_safe_error_handler', button: 'Expose error', name: 'Sensitive error exposure', down: 'An error exposed sensitive data.', signs: 'Unsafe details in error responses.' },
+    transaction_corruption: { service: 'db', source: 'transaction_corruption', action: 'rollback_failed_transaction', button: 'Corrupt transaction', name: 'Transaction corruption', down: 'A transaction is corrupted.', signs: 'Partial updates after a failed transaction.' },
+    race_condition: { service: 'db', source: 'race_condition', action: 'enforce_idempotency_guard', button: 'Trigger race', name: 'Race condition', down: 'Concurrent operations conflict.', signs: 'Duplicate execution of concurrent operations.' },
+    unhandled_exception: { service: 'web', source: 'unhandled_exception', action: 'enable_exception_validation', button: 'Omit parameter', name: 'Unhandled exception', down: 'A request caused an exception.', signs: 'Missing input causes an unhandled error.' },
   };
   const ACTIONS = {
     enable_fail_closed: 'Deny private data until login works',
     enter_database_limited_mode: 'Put the database in limited mode',
     open_circuit_breaker: 'Stop calling the payment API',
+    apply_resource_limits: 'Apply resource limits',
+    enable_safe_error_handler: 'Enable safe error handling',
+    rollback_failed_transaction: 'Roll back the failed transaction',
+    enforce_idempotency_guard: 'Enforce idempotency safeguards',
+    enable_exception_validation: 'Enable exception validation',
   };
   const RULES_LIVE = [
     ['Read redacted logs and find the cause', 'Automatic'],
@@ -100,7 +111,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     const approval = action && r.approvals.find((a) => a.action_id === action.action_id);
     inc.analysed = !!found;
     inc.actionId = action?.action_id;
-    inc.applied = action?.status === 'succeeded';
+    const rolledBack = action?.evidence?.some((e) => e === 'Application confirmed rollback for this action ID.');
+    inc.applied = action?.status === 'succeeded' && !rolledBack;
     sc.cause = found?.suspected_cause || 'Not known yet.';
     sc.evidence = r.evidence.length ? `log: "${r.evidence.at(-1).message.slice(0, 160)}"` : 'No log lines attached.';
     sc.action = action ? ACTIONS[action.action_type] || action.action_type : 'None';
@@ -108,7 +120,10 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     inc.results = checks.map((c) => c.passed);
     inc.passed = inc.results.filter(Boolean).length;
     inc.ai = found && { text: found.rationale, by: `${found.model}, ${Math.round(found.confidence * 100)}% confident` };
-    inc.log = r.timeline.map((e) => ({ t: clock(e.timestamp), text: EVENTS[e.event_type]?.(e.details) || e.event_type.replaceAll('_', ' ') }));
+    inc.log = r.timeline.flatMap((e) => {
+      const entry = { t: clock(e.timestamp), text: EVENTS[e.event_type]?.(e.details) || e.event_type.replaceAll('_', ' ') };
+      return e.event_type === 'action_result_received' && action ? [entry, ...(action.evidence || []).map((text) => ({ t: entry.t, text }))] : [entry];
+    });
 
     // Where it stopped, and why
     if (inc.status === 'escalated') {
@@ -116,7 +131,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
       else if (approval?.decision === 'rejected') { inc.status = 'rejected'; [inc.step, inc.why] = [2, 'You rejected the safeguard, so nothing was changed.']; }
       else if (action.status === 'rejected') [inc.step, inc.why] = [2, 'The policy blocked the action, so nothing was changed.'];
       else if (action.status !== 'succeeded') [inc.step, inc.why] = [3, action.status === 'timed_out' ? 'The agent did not answer in time. The safeguard may not be on.' : 'The agent could not apply the safeguard.'];
-      else [inc.step, inc.why] = [4, `The safeguard is on, but ${inc.passed} of ${checks.length} checks passed.`];
+      else [inc.step, inc.why] = [4, rolledBack ? `Verification failed (${inc.passed} of ${checks.length} passed). The application confirmed rollback.` : `Verification failed (${inc.passed} of ${checks.length} passed). Review the action evidence.`];
       inc.failed = inc.status === 'escalated';
     } else inc.step = { detected: 0, analyzing: 1, awaiting_approval: 2, repairing: 3, verifying: 4, resolved: 5 }[inc.status];
 
@@ -150,22 +165,31 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     tried.add(id);
     problems.delete(id);
     poke();
-    try { await api(`/incidents/${id}/analyze`, {}, 150_000); }
+    try { await api(`/incidents/${id}/analyze`, {}, 240_000); }
     catch (e) { if (e.status !== 409) problems.set(id, e.status ? e.message : 'The backend did not answer.'); }
     poke();
   }
 
   async function refresh() {
-    app ||= (await api('/applications'))[0];
+    if (!app) {
+      const applications = await api('/applications');
+      if (!session) return;
+      const preferred = sessionStorage.getItem(APP_KEY);
+      app = applications.find((item) => item.application_id === preferred) || applications[0];
+      const selector = $('live-application');
+      selector.replaceChildren(...applications.map((item) => new Option(item.name, item.application_id)));
+      selector.hidden = !applications.length;
+      if (app) selector.value = app.application_id;
+    }
     if (!app) { loaded = true; return; }
     const base = `/applications/${app.application_id}`;
     const [agents, incidents, box, logs] = await Promise.all([
       api(`${base}/agents`), api(`/incidents?application_id=${app.application_id}&limit=50`), optional(`${base}/sandbox/status`), optional(`${base}/logs?limit=200`),
     ]);
     if (!session) return;
-    [list, sandbox, samples] = [incidents, box?.scenarios || null, readChecks(logs || [])];
     const seen = (a) => Date.parse(a.last_seen_at || 0);
     agent = agents.filter((a) => !a.revoked_at).sort((a, b) => seen(b) - seen(a))[0];
+    [list, sandbox, samples] = [agent ? incidents.filter((i) => i.agent_id === agent.agent_id) : [], box?.scenarios || null, readChecks(logs || [])];
     state.agent = {
       online: !!agent && (agent.connection_status ? agent.connection_status === 'online' : agent.status !== 'offline' && Date.now() - seen(agent) < OFFLINE_AFTER),
       lastSeen: agent?.last_seen_at ? clock(agent.last_seen_at) : null,
@@ -181,7 +205,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     if (focus && focus !== focused) state.selected = KINDS[focus].service;
     focused = focus || focused;
     const inIncidents = currentView() === 'incidents';
-    openId ||= shownId || list[0]?.incident_id;
+    openId ||= shownId || incidents[0]?.incident_id;
     const report = shownId && await api(`/incidents/${shownId}/report`);
     const openReport = !inIncidents || !openId ? null : openId === shownId ? report : await api(`/incidents/${openId}/report`);
     if (!session) return;
@@ -192,7 +216,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     list.filter((i) => i.status !== 'resolved').forEach((i) => { state.status[KINDS[i.scenario].service] = i.status === 'verifying' ? 'guard' : 'down'; });
     pending.forEach((k) => { state.status[KINDS[k].service] = 'down'; });
     if (state.last?.applied && state.last.status !== 'resolved') state.status[state.last.scenario.service] = 'guard';
-    state.history = list.map(summary);
+    state.history = incidents.map(summary);
     if (openReport) state.open = detailed(openReport);
     loaded = true;
 
@@ -237,7 +261,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     });
     $('live-reset').disabled = !ready || !!acting || working || !Object.values(sandbox).some((s) => s.failing);
     $('live-reset').textContent = acting === 'reset' ? 'Resetting' : 'Reset sandbox';
-    const text = note || (!loaded || lost ? '' : !sandbox ? 'The backend cannot reach the sandbox, so nothing can be started here.' : !state.agent.online ? 'The agent is offline, so a failure would not be noticed.' : working ? 'Reset is off while an incident is being handled.' : '');
+    const text = note || (!loaded || lost ? '' : !sandbox ? 'Sandbox controls are unavailable for this application. Real incidents are shown in Overview and Incidents.' : !state.agent.online ? 'The agent is offline, so a failure would not be noticed.' : working ? 'Reset is off while an incident is being handled.' : '');
     if ($('sandbox-note').textContent !== text) $('sandbox-note').textContent = text;
   }
 
@@ -297,6 +321,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
   function signOut(message = '') {
     session = null;
     sessionStorage.removeItem(KEY);
+    sessionStorage.removeItem(APP_KEY);
+    $('live-application').hidden = true;
     clearTimeout(timer);
     app = agent = shownId = openId = sending = sandbox = focused = null;
     [list, pending, samples, note] = [[], [], {}, ''];
@@ -349,6 +375,12 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     state.agent = { online: false, lastSeen: null };
     document.body.classList.add('is-live');
     $('mode').textContent = 'Live';
+    const selector = document.createElement('select');
+    selector.id = 'live-application';
+    selector.setAttribute('aria-label', 'Monitored application');
+    selector.hidden = true;
+    selector.onchange = () => { sessionStorage.setItem(APP_KEY, selector.value); location.reload(); };
+    $('mode').before(selector);
     $('agent').removeAttribute('href');
     $('proof').textContent = 'Proof that it works';
     $('approval').querySelector('p').textContent = 'The policy lets this run only after you approve it. Nothing is changed until then.';
@@ -358,7 +390,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     $('live-reset').onclick = () => control('reset');
     $('idle').querySelector('h2').textContent = 'Watching for';
     $('quick').innerHTML = rows.map((k) => `<div>${flatX({ [k.service]: 0.8 })}<span><b>${k.name}</b><small>${k.signs}</small></span></div>`).join('');
-    $('scenarios').innerHTML = rows.map((k, i) => `<div class="scenario">${flatX({ [k.service]: 0.8 })}<div><h2>${k.name}</h2><p>${k.signs}</p><p class="soft">Safeguard: ${Object.values(ACTIONS)[i].toLowerCase().replace('api', 'API')}.</p><p class="state"></p></div>
+    $('scenarios').innerHTML = rows.map((k, i) => `<div class="scenario">${flatX({ [k.service]: 0.8 })}<div><h2>${k.name}</h2><p>${k.signs}</p><p class="soft">Safeguard: ${ACTIONS[k.action].toLowerCase().replace('api', 'API')}.</p><p class="state"></p></div>
       <button class="btn" data-trigger="${kinds[i]}">${k.button}</button></div>`).join('');
     $('scenarios').onclick = (e) => { const b = e.target.closest('[data-trigger]'); if (b) control(b.dataset.trigger); };
     renderSandbox();

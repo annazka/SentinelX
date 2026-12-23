@@ -26,8 +26,9 @@ def run() -> None:
     api = AgentAPI(settings)
     collector = Collector(settings)
     executor = None
-    if settings.sandbox_control_url and settings.sandbox_control_token:
+    if settings.application_integration or (settings.sandbox_control_url and settings.sandbox_control_token):
         executor = ActionExecutor(settings, api)
+        executor.recover_interrupted()
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
     now = 0.0
@@ -67,6 +68,7 @@ def run() -> None:
 
             if executor and now >= next_action_poll:
                 try:
+                    executor.retry_pending()
                     action = api.claim_action()
                     if action:
                         executor.process(action)

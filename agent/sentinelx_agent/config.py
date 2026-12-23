@@ -38,6 +38,10 @@ class Settings:
     emergency_stop_file: Path
     action_timeout: float
     state_path: Path
+    application_integration: Path | None = None
+    application_control_token: str = ""
+    application_probe_token: str = ""
+    log_sources: tuple[tuple[Path, str], ...] = ()
 
 
 def _positive_float(name: str, default: float) -> float:
@@ -103,12 +107,26 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
 
     raw_files = os.getenv("SENTINELX_LOG_FILES", "")
     log_files = tuple(Path(item.strip()).expanduser() for item in raw_files.split(",") if item.strip())
+    raw_sources = json.loads(os.getenv("SENTINELX_LOG_SOURCES_JSON", "{}"))
+    if not isinstance(raw_sources, dict) or any(
+        not isinstance(source, str) or not source.strip() or len(source) > 200
+        for source in raw_sources.values()
+    ):
+        raise ValueError("SENTINELX_LOG_SOURCES_JSON must map file paths to source names")
+    log_sources = tuple((Path(path).expanduser(), source) for path, source in raw_sources.items())
+    log_files = tuple(dict.fromkeys((*log_files, *(path for path, _ in log_sources))))
     cpu_limit = float(os.getenv("SENTINELX_CPU_WARNING_PERCENT", "90"))
     memory_limit = float(os.getenv("SENTINELX_MEMORY_WARNING_PERCENT", "90"))
     if not 0 < cpu_limit <= 100 or not 0 < memory_limit <= 100:
         raise ValueError("CPU and memory warning thresholds must be between 0 and 100")
     sandbox_url = os.getenv("SENTINELX_SANDBOX_CONTROL_URL", "").rstrip("/")
     sandbox_token = os.getenv("SENTINELX_SANDBOX_CONTROL_TOKEN", "").strip()
+    integration_path = os.getenv("SENTINELX_APPLICATION_INTEGRATION", "").strip()
+    application_token = os.getenv("SENTINELX_APPLICATION_CONTROL_TOKEN", "").strip()
+    if bool(integration_path) != bool(application_token):
+        raise ValueError("Set both application integration file and application control token")
+    if integration_path and (sandbox_url or sandbox_token):
+        raise ValueError("Configure either a real application or a sandbox for this agent")
     if bool(sandbox_url) != bool(sandbox_token):
         raise ValueError("Set both sandbox control URL and token, or leave both unset")
     if sandbox_token and len(sandbox_token) < 32:
@@ -141,5 +159,9 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         emergency_stop_file=Path(os.getenv("SENTINELX_EMERGENCY_STOP_FILE", "./.sentinelx-stop")).expanduser(),
         action_timeout=_positive_float("SENTINELX_ACTION_TIMEOUT_SECONDS", 20),
         state_path=Path(os.getenv("SENTINELX_AGENT_STATE_PATH", "./.sentinelx-agent.sqlite")).expanduser(),
+        application_integration=Path(integration_path).expanduser() if integration_path else None,
+        application_control_token=application_token,
+        application_probe_token=os.getenv("SENTINELX_APPLICATION_PROBE_TOKEN", "").strip(),
+        log_sources=log_sources,
     )
 

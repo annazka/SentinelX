@@ -43,6 +43,7 @@ nav a:hover, nav a[aria-current] { color: var(--text); }
 #agent.bad { color: var(--red-text); }
 #signout { min-height: 44px; color: var(--soft); }
 #signout:hover { color: var(--text); }
+#live-application { max-width: 190px; min-height: 36px; padding: 5px 8px; border: 1px solid var(--raised); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
 
 /* Live mode */
 .is-live .controls { grid-template-columns: 1fr; }
@@ -199,6 +200,7 @@ h3 { margin: 28px 0 8px; font-size: 18px; font-weight: 500; }
   #detail { margin: 14px 0 20px; }
   .title > .actions .btn { width: 100%; }
   .bar p { gap: 10px; }
+  #live-application { max-width: 140px; }
   .tag { padding: 2px 9px; }
   .is-live .tag { display: none; }
   .stage { min-height: 0; height: 430px; }

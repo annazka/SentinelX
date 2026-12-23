@@ -13,7 +13,9 @@ from .redaction import redact
 
 
 class AgentAPIError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 class AgentAPI:
@@ -108,7 +110,7 @@ class AgentAPI:
                     detail = str(body.get("detail", detail))[:200]
                 except ValueError:
                     pass
-                raise AgentAPIError(f"HTTP {response.status_code}: {detail}")
+                raise AgentAPIError(f"HTTP {response.status_code}: {detail}", response.status_code)
             try:
                 return response.json()
             except ValueError:

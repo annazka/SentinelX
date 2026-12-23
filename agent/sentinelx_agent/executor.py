@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +9,8 @@ from typing import Any
 
 import httpx
 
-from .api import AgentAPI
+from .api import AgentAPI, AgentAPIError
+from .application import ApplicationIntegration
 from .config import Settings
 from .redaction import redact
 
@@ -52,25 +54,39 @@ class ActionStore:
         self.connection.execute("update action_runs set payload = ? where action_id = ?", (json.dumps(payload), action_id))
         self.connection.commit()
 
+    def pending(self) -> list[tuple[str, dict[str, Any]]]:
+        rows = self.connection.execute("select action_id, payload from action_runs").fetchall()
+        return [(action_id, payload) for action_id, raw in rows
+                if (payload := json.loads(raw)).get("delivery_pending") is True]
+
+    def reserved(self) -> list[tuple[str, dict[str, Any]]]:
+        rows = self.connection.execute("select action_id, payload from action_runs").fetchall()
+        return [(action_id, payload) for action_id, raw in rows
+                if (payload := json.loads(raw)).get("phase") == "reserved"]
+
     def close(self) -> None:
         self.connection.close()
 
 
 class ActionExecutor:
     def __init__(self, settings: Settings, api: AgentAPI):
-        if not settings.sandbox_control_url or not settings.sandbox_control_token:
+        if not settings.application_integration and (not settings.sandbox_control_url or not settings.sandbox_control_token):
             raise ValueError("Sandbox URL and token are required to enable action execution")
         self.settings = settings
         self.api = api
+        self.application = ApplicationIntegration(settings, set(ALLOWED_ACTIONS.values())) if settings.application_integration else None
         self.store = ActionStore(settings.state_path)
-        self.client = httpx.Client(
+        self.client = None if self.application else httpx.Client(
             base_url=settings.sandbox_control_url,
             headers={"Authorization": f"Bearer {settings.sandbox_control_token}"},
             timeout=settings.action_timeout,
         )
 
     def close(self) -> None:
-        self.client.close()
+        if self.application:
+            self.application.close()
+        if self.client:
+            self.client.close()
         self.store.close()
 
     def process(self, action: dict[str, Any]) -> None:
@@ -79,24 +95,72 @@ class ActionExecutor:
             return
         payload = self.store.get(action_id)
         if payload is None:
-            reserved = {"phase": "reserved"}
-            # Reserve before touching the sandbox so a restarted agent never repeats an action ID.
+            reserved = {"phase": "reserved", "integration_target": self.application.fingerprint if self.application else None,
+                        "application_id": action.get("application_id"), "agent_id": action.get("agent_id"),
+                        "action_type": action.get("action_type"), "requires_approval": action.get("requires_approval"),
+                        "status": action.get("status"), "parameters": action.get("parameters")}
+            # Reserve before touching the target so a restarted agent never repeats an action ID.
             if not self.store.put_if_absent(action_id, reserved):
                 payload = self.store.get(action_id)
             else:
                 payload = self._prepare(action)
+                payload["delivery_pending"] = True
                 self.store.update(action_id, payload)
         if not payload or payload.get("phase") == "reserved":
+            evidence = ["Previous execution was interrupted; action ID was not repeated."]
+            if (self.application and payload and payload.get("integration_target") == self.application.fingerprint
+                    and payload.get("application_id") == self.settings.application_id
+                    and payload.get("agent_id") == self.settings.agent_id
+                    and payload.get("action_type") == action.get("action_type")
+                    and action.get("application_id") == self.settings.application_id
+                    and action.get("agent_id") == self.settings.agent_id
+                    and action.get("requires_approval") is True
+                    and action.get("status") == "executing" and not action.get("parameters")
+                    and action.get("action_type") in self.application.actions):
+                evidence.extend(self.application.rollback(action["action_type"], action_id))
             payload = {
-                "result": {"status": "failed", "evidence": ["Previous execution was interrupted; action ID was not repeated."]},
+                "result": {"status": "failed", "evidence": evidence},
                 "verification": {"passed": False, "checks": []},
+                "delivery_pending": True,
             }
             self.store.update(action_id, payload)
-        if payload["result"]["status"] != "succeeded":
-            self.api.action_result(action_id, payload["result"]["status"], payload["result"]["evidence"])
+        self._deliver(action_id, payload)
+
+    def retry_pending(self) -> None:
+        for action_id, payload in self.store.pending():
+            try:
+                self._deliver(action_id, payload)
+            except AgentAPIError as error:
+                if error.status != 409:
+                    raise
+                logging.getLogger(__name__).warning("Backend rejected stored result for action %s; manual review required", action_id)
+                payload["delivery_pending"] = False
+                self.store.update(action_id, payload)
+
+    def recover_interrupted(self) -> None:
+        if not self.application:
+            return
+        for action_id, payload in self.store.reserved():
+            if (payload.get("integration_target") != self.application.fingerprint
+                    or payload.get("application_id") != self.settings.application_id
+                    or payload.get("agent_id") != self.settings.agent_id
+                    or payload.get("requires_approval") is not True
+                    or payload.get("status") != "executing" or payload.get("parameters")
+                    or payload.get("action_type") not in self.application.actions):
+                continue
+            evidence = ["Previous application execution was interrupted.",
+                        *self.application.rollback(payload["action_type"], action_id)]
+            self.store.update(action_id, {"result": {"status": "failed", "evidence": evidence},
+                                        "verification": {"passed": False, "checks": []}, "delivery_pending": True})
+
+    def _deliver(self, action_id: str, payload: dict[str, Any]) -> None:
+        if payload.get("delivery_pending") is False:
             return
         self.api.action_result(action_id, payload["result"]["status"], payload["result"]["evidence"])
-        self.api.verification(action_id, payload["verification"]["passed"], payload["verification"]["checks"])
+        if payload["result"]["status"] == "succeeded":
+            self.api.verification(action_id, payload["verification"]["passed"], payload["verification"]["checks"])
+        payload["delivery_pending"] = False
+        self.store.update(action_id, payload)
 
     def _prepare(self, action: dict[str, Any]) -> dict[str, Any]:
         action_id = str(action["action_id"])
@@ -126,6 +190,8 @@ class ActionExecutor:
         elif self._expired(action.get("execution_deadline_at")):
             result_status = "timed_out"
             evidence.append("Action deadline expired before local execution.")
+        elif self.application:
+            return self.application.execute(action_type, action_id, action["execution_deadline_at"])
         else:
             try:
                 response = self.client.post(f"/internal/actions/{action_type}", json={

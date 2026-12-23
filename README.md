@@ -33,11 +33,11 @@ While the agent works, the X turns into what is happening (`shapeNow` in `app.js
 ## Live mode
 The dashboard can also run on the FastAPI backend instead of the simulation. The label at the top then says **Live**.
 
-1. Fill in `config.js`: the backend address, the Supabase URL and the Supabase **publishable** key. Never put the secret key or the Gemini key there.
-2. Serve this folder, for example with `python -m http.server 5178`, and open `http://localhost:5178`.
+1. Configure `backend/.env` and start the backend, sandbox and local agent as described below.
+2. From `backend/`, run `python scripts/serve_dashboard.py` using the backend virtual environment, then open `http://127.0.0.1:5178`. The server exposes only dashboard assets and generates the browser configuration using the Supabase URL and publishable key.
 3. Sign in with a Supabase user who owns an application in the backend.
 
-If the dashboard and the backend have different addresses, the backend must allow the dashboard's address (CORS). Add `?demo` to the address to open the simulation without changing `config.js`.
+For a separately hosted dashboard, fill in `config.js` with the backend address, Supabase URL and publishable key, and configure `SENTINELX_ALLOWED_ORIGINS` in the backend. Add `?demo` to the address to open the simulation.
 
 What the dashboard does with the backend:
 
@@ -49,7 +49,7 @@ What the dashboard does with the backend:
 | You decide | `POST /actions/{id}/approve` or `/reject` |
 | You use the Sandbox page | `POST /applications/{id}/sandbox/trigger` or `/reset` |
 
-It shows the newest application of the signed-in user. An agent counts as offline after 120 seconds without a heartbeat, as in the backend. The chart reads response times from the agent's health check logs; the web server has no health check.
+Select a registered application using the dashboard application selector. An agent counts as offline after 120 seconds without a heartbeat, as in the backend. The chart reads response times from the agent's health check logs. For real targets, configure the local agent using the [application integration guide](agent/README.md#real-application-integration). Sandbox controls are available only for the configured sandbox application.
 
 The backend keeps one open incident per kind of failure. An incident that was rejected or failed stays open, so that failure cannot be started again until the incident is closed in the database. Resetting the sandbox does not close it.
 

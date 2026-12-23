@@ -1,13 +1,13 @@
 # SentinelX Local Agent
 
-The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It also polls for approved actions when a sandbox control URL and token are configured. Action execution is restricted to the eight backend action types and an empty parameter object.
+The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when either sandbox or real application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.
 
 ## Configure
 
-1. Create an agent in the SentinelX dashboard and copy the Application ID, Agent ID, and one-time agent token.
+1. Register an application and agent using the authenticated `POST /api/v1/applications` and `POST /api/v1/applications/{application_id}/agents` endpoints in the backend's `/docs`. Copy the Application ID, Agent ID, and one-time agent token.
 2. Copy `.env.example` to `.env` and fill in those values.
 3. Set `SENTINELX_BACKEND_URL` to the backend base URL. Use HTTPS when the backend is not local. When the agent runs in Compose and the backend runs on the host, use `http://host.docker.internal:8000`.
-4. Configure optional log files and health checks. Health check sources must use the backend's scenario names: `auth`, `database`, or `external_api`.
+4. Configure optional log files and health checks. Use `auth`, `database`, `external_api`, `resource_exhaustion`, `sensitive_error_exposure`, `transaction_corruption`, `race_condition`, or `unhandled_exception`. `SENTINELX_LOG_SOURCES_JSON` maps a log file to its source, for example `{"/var/log/myapp/transactions.log":"transaction_corruption"}`.
 
 Example health checks:
 
@@ -27,9 +27,26 @@ The agent sends heartbeat every 30 seconds by default, collects telemetry every 
 
 ## Action safety
 
-Action polling stays disabled unless both `SENTINELX_SANDBOX_CONTROL_URL` and `SENTINELX_SANDBOX_CONTROL_TOKEN` are set. The agent only accepts the eight actions listed in the sandbox scenario table. Action parameters must be empty and a valid execution deadline is required. Create the file named by `SENTINELX_EMERGENCY_STOP_FILE` to reject new actions. Action IDs are recorded in a local SQLite file so an action is not executed twice after a repeated claim or restart.
+Action polling stays disabled unless execution is configured. The agent only accepts the eight actions listed in the scenario table. Action parameters must be empty and a valid execution deadline is required. Create the file named by `SENTINELX_EMERGENCY_STOP_FILE` to reject new actions. Action IDs and pending reports are recorded in a local SQLite file so an action is not executed twice after a repeated claim or restart. Use one agent process and state database per registered agent.
 
-After an action, the agent calls the sandbox verification endpoint separately and checks both functional and security results. Use the scenario IDs as health-check sources for the five extended scenarios; the original sources remain `auth`, `database`, and `external_api`.
+In sandbox mode, after an action the agent calls the sandbox verification endpoint separately and checks both functional and security results. Use the scenario IDs as health-check sources for the five extended scenarios; the original sources remain `auth`, `database`, and `external_api`.
+
+## Real application integration
+
+Use a new application and agent registration for each real target. The sandbox configuration is optional. Monitor only by leaving both execution configurations empty, or enable mitigation as follows:
+
+1. Copy `application.integration.example.json` to a private file named `application.integration.json`. Replace the application ID and base URL. Set only the actions that the target actually supports and replace the illustrative paths and assertions with the target's implementation. The example covers all eight action types.
+2. In the agent's `.env`, clear `SENTINELX_SANDBOX_CONTROL_URL` and `SENTINELX_SANDBOX_CONTROL_TOKEN`. Set `SENTINELX_APPLICATION_INTEGRATION=./application.integration.json` and `SENTINELX_APPLICATION_CONTROL_TOKEN` to a dedicated secret shared with the application. The target must use HTTPS unless it is on the local loopback interface. Optionally set `SENTINELX_APPLICATION_PROBE_TOKEN` for checks marked `"authenticated": true` that require a separate low-privilege account.
+3. Configure `SENTINELX_HEALTH_CHECKS_JSON` and log source mappings to observe actual application health and logs. Health-check GET requests should be non-destructive and return HTTP 5xx when the named condition fails. Use dedicated test records for security and integrity probes.
+4. Run the local agent and sign in to the dashboard with the application owner. When telemetry meets a detection rule, analyze the incident, validate the proposed mitigation and approve it. The agent applies only the locally configured action and verifies the outcome using the configured probes.
+
+### Target application contract
+
+Each configured action must implement two authenticated POST routes. Both receive `{"action_id":"...","application_id":"...","agent_id":"..."}`. The apply route returns `{"action_id":"...","applied":true}` after persisting a reversible application change. The rollback route returns `{"action_id":"...","rolled_back":true}` only after restoring the previous state or confirming that the action had already been rolled back or never applied. The application must authenticate the dedicated control token, authorize the registered identity, and journal the action ID durably, including the state needed to restore the change. Both operations must be idempotent, and applying an ID after it has been rolled back must be rejected. Rollback must preserve concurrent legitimate application changes and never undo another action's state. Use a safe compensating operation for transactions; do not restore corrupted data.
+
+The agent calls separate application routes for verification. Each action needs at least one `functionality` and one `security` check, with an explicit expected HTTP status and optional `expected_json` top-level field/value assertions or `forbidden_text` markers. Check routes can be GET or POST with a fixed `body`; tests should be read-only or use isolated test data. Actual responses are compared by the agent. The control token is sent only to mutation routes. If applying the action is uncertain, any verification check fails, or a persisted execution was interrupted, the agent attempts rollback and records its confirmation or failure in the incident evidence. Failed checks lead to escalation in the existing backend workflow.
+
+The example configuration is a contract template, not a claim that every application already implements these endpoints. Individual applications must provide the real safeguards and test their behavior on a staging instance before approval of live changes. SentinelX does not install application-specific recovery logic automatically.
 
 ## WebSocket status
 
