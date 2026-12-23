@@ -56,7 +56,15 @@ begin
         or action_row.parameters is distinct from '{}'::jsonb
         or action_row.risk is distinct from incident_row.risk
         or not action_row.requires_approval
-        or not exists (select 1 from public.approvals where action_id = selected_action_id and decision = 'approved') then
+        or (
+            not exists (select 1 from public.approvals where action_id = selected_action_id and decision = 'approved')
+            and not exists (
+                select 1 from public.audit_logs
+                where application_id = p_application_id and incident_id = selected_incident_id
+                    and actor_type = 'system' and event_type = 'action_autopilot_authorized'
+                    and details->>'action_id' = selected_action_id::text
+            )
+        ) then
         update public.mitigation_actions set status = 'rejected', completed_at = now()
         where action_id = selected_action_id;
         update public.incidents set status = 'escalated' where incident_id = selected_incident_id;

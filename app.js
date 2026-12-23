@@ -286,7 +286,7 @@ function renderHeadline() {
   const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   set('page-title', title);
   set('detail', detail);
-  const { online } = state.agent, current = live ? state.last : state.run, asking = current?.status === 'awaiting_approval';
+  const { online } = state.agent, current = live ? state.last : state.run, asking = current?.status === 'awaiting_approval' && !live?.autopilot;
   document.querySelectorAll('[data-run], #run-main, [data-reset]').forEach((b) => { b.disabled = !!state.run || !canAct(); });
   document.querySelectorAll('#approve, #reject').forEach((b) => { b.disabled = !(live ? live.canDecide : online) || !!current?.sending; });
   set('approve', current?.sending === 'approve' ? 'Sending' : 'Approve');

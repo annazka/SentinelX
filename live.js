@@ -38,9 +38,10 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     analysis_completed: (d) => (d.action_id ? `Cause found, risk is ${d.risk}` : 'Analysis done, no safe action found'),
     analysis_failed: () => 'Analysis failed',
     analysis_expired: () => 'Analysis took too long',
-    policy_validated: () => 'Policy check passed, waiting for you',
+    policy_validated: () => 'Policy check passed',
     policy_rejected: () => 'Policy blocked the action',
     action_approved: () => 'You approved the safeguard',
+    action_autopilot_authorized: () => 'Autopilot authorized the safeguard',
     action_rejected: () => 'You rejected the safeguard',
     action_dispatched: () => 'The agent took the action',
     dispatch_policy_rejected: () => 'Policy blocked the action before it ran',
@@ -154,7 +155,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     const blocked = action?.status === 'rejected' && !approval && !action.dispatched_at;
     inc.facts = !action ? [['Policy check', found ? 'No action to check' : 'Waiting']] : [
       ['Policy check', action.status === 'proposed' ? 'Being checked' : blocked ? `Blocked. ${action.policy_reason || ''}` : 'Passed, needs your approval'],
-      ['Your decision', approval ? (approval.decision === 'approved' ? 'Approved' : 'Rejected') : blocked ? 'Not needed' : 'Waiting for you'],
+      ['Authorization', approval ? (approval.decision === 'approved' ? 'Approved' : 'Rejected') : r.timeline.some((e) => e.event_type === 'action_autopilot_authorized') ? 'Autopilot authorized' : blocked ? 'Not needed' : app?.autopilot ? 'Waiting for Autopilot' : 'Waiting for you'],
       ['Execution', { approved: 'Waiting for the agent', executing: 'Running', succeeded: 'Done', failed: 'Failed', timed_out: 'Timed out', rejected: action.dispatched_at ? 'Refused by the agent' : 'Not run' }[action.status] || 'Waiting'],
       ['Rollback', rollback ? (rolledBack ? 'Done' : 'Failed. A person must check the application') : ['resolved', 'rejected'].includes(inc.status) ? 'Not needed' : inc.failed ? 'Not reported' : 'None so far'],
     ];
@@ -271,8 +272,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
 
     // The two steps the backend leaves to its client
     const inc = state.last, action = report?.actions.at(-1);
-    if (inc?.status === 'detected' && !report.analysis_runs.length && !tried.has(inc.id)) analyse(inc.id);
-    if (inc?.status === 'analyzing' && action?.status === 'proposed') { await api(`/actions/${action.action_id}/validate`, {}); again = true; }
+    if (!app.autopilot && inc?.status === 'detected' && !report.analysis_runs.length && !tried.has(inc.id)) analyse(inc.id);
+    if (!app.autopilot && inc?.status === 'analyzing' && action?.status === 'proposed') { await api(`/actions/${action.action_id}/validate`, {}); again = true; }
   }
 
   async function poke() {
@@ -402,8 +403,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     return [inc.scenario.down, (inc.stalled ? problem || 'The analysis did not finish.' : {
       detected: 'The agent reported it. The analysis is starting.',
       analyzing: inc.analysed ? 'The cause is known. The policy is being checked.' : 'The AI is reading the logs to find the cause.',
-      awaiting_approval: problem ? `Your decision was not saved. ${problem}` : 'The AI suggests a safeguard. It needs your approval.',
-      repairing: inc.sent ? 'The agent is applying the safeguard.' : 'You approved it. Waiting for the agent to pick it up.',
+      awaiting_approval: app?.autopilot ? 'Autopilot is authorizing the safeguard.' : problem ? `Your decision was not saved. ${problem}` : 'The AI suggests a safeguard. It needs your approval.',
+      repairing: inc.sent ? 'The agent is applying the safeguard.' : 'The safeguard is authorized. Waiting for the agent to pick it up.',
       verifying: 'The safeguard is on. The agent is testing it.',
       rejected: `${inc.why} It needs a person.`,
     }[inc.status]) + away];
@@ -511,7 +512,8 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey && !new U
     get signedIn() { return !!session; },
     get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },
     get fresh() { return loaded && !lost && state.agent.online; },
-    get canDecide() { return loaded && !lost; },
+    get autopilot() { return !!app?.autopilot; },
+    get canDecide() { return loaded && !lost && !app?.autopilot; },
     open(inc) { openId = inc.id; state.open = inc; poke(); },
   };
 })() : null;

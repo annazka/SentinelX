@@ -122,6 +122,44 @@ begin
 end;
 $$;
 
+create or replace function public.authorize_autopilot_action(p_action_id uuid, p_application_id uuid)
+returns boolean
+language plpgsql security invoker set search_path = ''
+as $$
+declare
+    incident_row public.incidents%rowtype;
+begin
+    select i.* into incident_row
+    from public.incidents i join public.mitigation_actions m on m.incident_id = i.incident_id
+    where m.action_id = p_action_id and i.application_id = p_application_id
+    for update of i;
+    if not found or incident_row.status <> 'awaiting_approval' then
+        return false;
+    end if;
+
+    update public.mitigation_actions
+    set status = 'approved', policy_reason = 'Authorized by the application Autopilot policy.'
+    where action_id = p_action_id and status = 'awaiting_approval'
+        and requires_approval and parameters = '{}'::jsonb
+        and exists (
+            select 1 from public.audit_logs
+            where incident_id = incident_row.incident_id and actor_type = 'system'
+                and event_type = 'policy_validated' and details->>'action_id' = p_action_id::text
+        );
+    if not found then
+        return false;
+    end if;
+
+    update public.incidents set status = 'mitigating' where incident_id = incident_row.incident_id;
+    insert into public.audit_logs (application_id, incident_id, actor_type, event_type, details)
+    values (p_application_id, incident_row.incident_id, 'system', 'action_autopilot_authorized',
+        jsonb_build_object('action_id', p_action_id));
+    return true;
+end;
+$$;
+
+revoke execute on function public.authorize_autopilot_action(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.authorize_autopilot_action(uuid, uuid) to service_role;
 revoke execute on function public.validate_mitigation_action(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.decide_mitigation_approval(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.validate_mitigation_action(uuid, uuid) to service_role;

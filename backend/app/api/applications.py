@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from postgrest.exceptions import APIError
 
 from app.auth import get_current_user_id
+from app.autopilot_config import autopilot_application_ids
 from app.database import supabase
 from app.schemas.application import Application, ApplicationCreate
 
@@ -42,4 +43,5 @@ def list_applications(owner_id: UUID = Depends(get_current_user_id)):
     except (APIError, httpx.HTTPError):
         raise HTTPException(status_code=503, detail="Database unavailable.") from None
 
-    return result.data
+    enabled = autopilot_application_ids()
+    return [{**row, "autopilot": row["application_id"] in enabled} for row in result.data]

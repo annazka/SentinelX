@@ -33,6 +33,8 @@ Top left is the web server, top right login, bottom left payments, bottom right 
 While the agent works, the X turns into what is happening (`shapeNow` in `app.js`): a magnifying glass while it looks for the cause, a padlock when access is closed, a question mark when it needs you, a gear during the repair, then the X again, one part for each check that passes. The shapes are small drawings in `SHAPES` in `x3d.js`.
 
 ## Live mode
+
+To run an application on Autopilot, apply the current `backend/sql/policy_approval.sql` and `backend/sql/action_dispatch.sql` in Supabase in that order. Add its UUID to `SENTINELX_AUTOPILOT_APPLICATION_IDS` in `backend/.env` and restart the backend. The backend worker analyzes detected incidents, validates the proposed safeguard, and authorizes eligible actions even when the dashboard is closed. Existing proposals awaiting approval for the configured application are eligible too. The agent still verifies each action and reports the outcome. Remove the UUID and restart the backend to stop new Autopilot authorizations. Already authorized actions may still be picked up by the agent.
 The dashboard can also run on the FastAPI backend instead of the simulation. The label at the top then says **Live, sandbox** or **Live, real application**.
 
 1. Configure `backend/.env` and start the backend, sandbox and local agent as described below.

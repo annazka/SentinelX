@@ -12,3 +12,4 @@ class Application(BaseModel):
     application_id: UUID
     name: str
     created_at: datetime
+    autopilot: bool = False

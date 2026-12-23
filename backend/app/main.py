@@ -14,10 +14,12 @@ from app.api.incidents import router as incidents_router
 from app.api.reports import router as reports_router
 from app.api.sandbox import router as sandbox_router
 from app.api.telemetry import router as telemetry_router
+from app.autopilot import autopilot_lifespan
 
 app = FastAPI(
     title="SentinelX API",
     version="0.1.0",
+    lifespan=autopilot_lifespan,
 )
 
 app.add_middleware(
