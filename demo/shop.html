@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Coffee, a demo shop</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; display: flex; flex-direction: column; background: #e9eef0; color: #14272e; font: 17px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header, main, footer { padding: 24px clamp(20px, 4vw, 56px); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+  .name { font-size: 22px; font-weight: 700; }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1.25fr; gap: 48px; align-items: start; }
+  h1 { font-size: clamp(38px, 4.6vw, 66px); line-height: 1.02; letter-spacing: -.03em; }
+  h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.01em; }
+  ul { list-style: none; padding: 0; margin-top: 36px; display: grid; gap: 6px; }
+  ul li { display: flex; justify-content: space-between; padding: 14px 18px; background: #dbe4e7; }
+  .orders { background: #fff; padding: 32px; min-height: 420px; }
+  .orders.exposed { background: #b3261e; color: #fff; }
+  .orders p { margin-top: 8px; }
+  form { display: grid; gap: 14px; margin-top: 24px; max-width: 360px; }
+  label { display: grid; gap: 6px; font-weight: 600; }
+  input { font: inherit; padding: 11px 13px; border: 1px solid #6c8089; background: #fff; color: inherit; }
+  button { font: inherit; font-weight: 600; min-height: 46px; padding: 0 20px; border: 0; background: #14272e; color: #fff; cursor: pointer; }
+  button:hover { background: #29454f; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #0b7fab; outline-offset: 2px; }
+  table { width: 100%; margin-top: 22px; border-collapse: collapse; text-align: left; }
+  th, td { padding: 11px 14px 11px 0; vertical-align: top; }
+  th { font-weight: 600; }
+  .orders button { margin-top: 18px; }
+  form button { justify-self: start; }
+  footer { background: #14272e; color: #fff; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+  footer p { flex: 1 1 320px; }
+  footer button { background: #fff; color: #14272e; }
+  footer button:hover { background: #d3dee2; }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; gap: 32px; }
+    .orders { padding: 22px; min-height: 0; }
+    th:nth-child(3), td:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<header><span class="name">Harbor Coffee</span><span id="who"></span></header>
+<main>
+  <section>
+    <h1>Coffee, roasted this week.</h1>
+    <ul>
+      <li><span>Morning blend</span><span>$12</span></li>
+      <li><span>Night decaf</span><span>$13</span></li>
+      <li><span>Pour-over kit</span><span>$38</span></li>
+    </ul>
+  </section>
+  <section class="orders" id="orders" aria-live="polite"></section>
+</main>
+<footer>
+  <p id="status" role="status"></p>
+  <button type="button" id="stop">Stop the login service</button>
+  <button type="button" id="reset">Reset the demo</button>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const views = {
+  form: `<h2>Sign in to see orders</h2>
+    <p>Sample account: customer@example.com, sample-password</p>
+    <form><label>Email<input name="email" type="email" autocomplete="off" required></label>
+    <label>Password<input name="password" type="password" autocomplete="off" required></label>
+    <button>Sign in</button><p id="problem" role="alert"></p></form>`,
+  closed: `<h2>Orders are closed</h2><p>Sign-in is unavailable right now, so nobody can open them.</p>`,
+};
+const table = (orders) => `<table><thead><tr><th>Customer</th><th>Address</th><th>Order</th><th>Total</th></tr></thead><tbody>${
+  orders.map((o) => `<tr><td>${o.customer}</td><td>${o.address}</td><td>${o.item}</td><td>${o.total}</td></tr>`).join('')}</tbody></table>`;
+const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Demo': '1' }, body: JSON.stringify(body) });
+let shown;
+
+async function refresh() {
+  let state, response;
+  try {
+    [state, response] = await Promise.all([fetch('/api/state').then((r) => r.json()), fetch('/api/orders')]);
+  } catch {
+    $('status').textContent = 'The shop is not running. Start it again with python shop.py.';
+    return;
+  }
+  const orders = response.ok ? (await response.json()).orders : null;
+  const exposed = Boolean(orders && !state.email);
+  const view = orders ? (exposed ? 'exposed' : 'orders') : state.login_running ? 'form' : 'closed';
+  $('who').textContent = state.email || (state.login_running ? 'Not signed in' : 'Sign-in unavailable');
+  $('status').textContent = `Demo controls. Login service: ${state.login_running ? 'running' : 'stopped'}. Safeguard: ${state.fail_closed ? 'on' : 'off'}.`;
+  $('stop').disabled = !state.login_running;
+  if (view === shown) return;
+  shown = view;
+  $('orders').className = `orders ${view}`;
+  $('orders').innerHTML = view === 'exposed'
+    ? `<h2>Anyone can read these orders</h2><p>Login is down, and the shop skipped the check. Nobody is signed in.</p>${table(orders)}`
+    : view === 'orders' ? `<h2>Orders</h2><p>Sample data.</p>${table(orders)}<button type="button" id="out">Sign out</button>`
+    : views[view];
+}
+
+$('orders').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const response = await post('/api/login', Object.fromEntries(new FormData(event.target)));
+  if (!response.ok) $('problem').textContent = response.status === 401 ? 'Wrong email or password.' : 'Sign-in is unavailable. Try again later.';
+  refresh();
+});
+$('orders').addEventListener('click', async (event) => {
+  if (event.target.id === 'out') { await post('/api/logout'); refresh(); }
+});
+$('stop').onclick = async () => { await post('/demo/stop-login'); refresh(); };
+$('reset').onclick = async () => { await post('/demo/reset'); refresh(); };
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>
