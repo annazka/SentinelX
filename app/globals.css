@@ -45,7 +45,7 @@ nav a:hover { color: var(--text); }
 .go svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
 .go:hover span, .go:hover i { background: #ff5761; }
 .go:hover svg { transform: translate(3px, -3px); }
-.go:active, .btn:active { transform: scale(.98); }
+.go:active { transform: scale(.98); }
 .go:focus-visible { outline-color: var(--text); }
 .text-link { display: inline-flex; align-items: center; min-height: 46px; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 .text-link:hover { color: var(--red); }
@@ -113,18 +113,21 @@ main > .light + .light { padding-top: 0; }
 .questions [open] summary::after { transform: rotate(45deg); }
 .questions details p { max-width: 62ch; padding: 0 22px 24px; }
 
-/* Sign in */
-.access { display: grid; grid-template-columns: 1fr 1.4fr; gap: 40px; }
-.access form { display: grid; gap: 18px; max-width: 520px; }
-.access label { display: grid; gap: 6px; }
-.access input { width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-radius: 0; background: var(--raised); }
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 0; background: var(--raised); font-weight: 500; cursor: pointer; transition: background-color .15s; }
-.btn:hover { background: #2d2d34; }
-.btn.primary { background: var(--red); color: var(--on-red); }
-.btn.primary:hover { background: #ff5761; }
-.btn:disabled { background: var(--panel); color: var(--soft); cursor: default; }
-.access .actions { gap: 6px; }
-.feedback { min-height: 26px; margin-top: 14px; color: #cfcfd4; }
+/* Install */
+.install { display: grid; grid-template-columns: 1fr 1.4fr; gap: 40px; }
+.install-copy { position: sticky; top: 120px; align-self: start; }
+.install-copy p { max-width: 38ch; margin: 22px 0 12px; }
+.install p { color: #cfcfd4; }
+.install ol { display: grid; gap: 64px; min-width: 0; }
+.install li { min-width: 0; }
+.install li p { max-width: 62ch; margin-top: 12px; }
+.install li p a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.install li p a:hover { color: var(--red); }
+.command { display: flex; margin-top: 14px; background: var(--panel); }
+.command pre { flex: 1; min-width: 0; padding: 16px 20px; overflow-x: auto; font: 15px/24px ui-monospace, Consolas, Menlo, monospace; }
+.command code { font: inherit; }
+.command button { flex: none; min-width: 88px; min-height: 56px; padding: 0 16px; border: 0; background: var(--raised); font-weight: 500; cursor: pointer; transition: background-color .15s; }
+.command button:hover { background: #2d2d34; }
 
 /* Footer */
 footer { overflow: hidden; }
@@ -158,8 +161,8 @@ footer { overflow: hidden; }
   .steps-x { order: -1; top: 72px; z-index: 1; height: 40svh; margin: 0 calc(-1 * var(--gutter)); }
   .steps li, .steps li:first-child { min-height: 46svh; }
   .steps li p { font-size: 18px; line-height: 27px; }
-  .screens, .questions, .access, .failures { grid-template-columns: 1fr; }
-  .screens-copy { position: static; }
+  .screens, .questions, .install, .failures { grid-template-columns: 1fr; }
+  .screens-copy, .install-copy { position: static; }
   .screens figcaption { display: block; }
   .failures { gap: 32px; }
   .failures svg { width: 64px; }

@@ -1,10 +1,10 @@
 import Image from "next/image";
-import Access from "./access";
 import Closing from "./closing";
+import Command from "./command";
 import Hero from "./hero";
 import Steps from "./steps";
 
-const dashboard = "/dashboard/index.html";
+const repo = "https://github.com/annazka/SentinelX";
 
 const ARMS = {
   web: "M24 32H96L174.3 142.6 157.1 154.9Z",
@@ -27,10 +27,11 @@ const failures = [
 const screens = [
   ["overview", "Overview", "The failing service, the proposed safeguard and your approval."],
   ["incidents", "Incidents", "The cause, log evidence and test results of every incident."],
-  ["agents", "Agents", "Register applications, install agents and manage tokens."],
+  ["agents", "Agents", "The last heartbeat of each agent, and its token."],
 ];
 
 const questions = [
+  ["Where does the dashboard run?", "On your own computer. The dashboard command opens it at 127.0.0.1, and you sign in with your SentinelX account."],
   ["Can the AI run any command it wants?", "No. The agent accepts only eight safeguards, with no free parameters. Every AI proposal must also pass a policy check first."],
   ["Does everything run automatically?", "Only for applications with Autopilot turned on. For the others, a safeguard runs after you approve it in the dashboard."],
   ["What if a check fails?", "The agent tries to roll the change back, and the incident is flagged for a person. The outcome is recorded in the timeline."],
@@ -56,13 +57,13 @@ export default function LandingPage() {
           <a href="#dashboard">Dashboard</a>
           <a href="#questions">Questions</a>
         </nav>
-        <Go href="#masuk">Sign in</Go>
+        <Go href="#install">Install</Go>
       </header>
       <main id="top">
         <Hero>
           <h1 id="headline">Detect incidents.<br />Restore services.</h1>
           <p>SentinelX reads your application logs, protects the part that fails, then tests whether the service has recovered.</p>
-          <div className="actions"><Go href={dashboard}>Open the dashboard</Go><a className="text-link" href="#how">See how it works</a></div>
+          <div className="actions"><Go href="#install">Install SentinelX</Go><a className="text-link" href="#how">See how it works</a></div>
         </Hero>
 
         <section className="light facts" aria-labelledby="facts-title">
@@ -87,7 +88,6 @@ export default function LandingPage() {
           <div className="screens-copy">
             <h2 id="screens-title">See it all in the dashboard.</h2>
             <p>See what broke, what the agent did and the proof. These pictures use sample data.</p>
-            <Go href={dashboard}>Open the dashboard</Go>
           </div>
           <div className="screens-list">
             {screens.map(([file, title, text]) => (
@@ -116,13 +116,48 @@ export default function LandingPage() {
           <div>{questions.map(([q, a]) => <details key={q} name="questions"><summary>{q}</summary><p>{a}</p></details>)}</div>
         </section>
 
-        <Access />
+        <section className="install" id="install" aria-labelledby="install-title">
+          <div className="install-copy">
+            <h2 id="install-title">Install and connect.</h2>
+            <p>You need Git, Python 3.10 or newer and pipx on a machine that can reach your application. On Windows, use PowerShell.</p>
+            <a className="text-link" href={`${repo}/tree/main/agent`}>Read the full agent guide</a>
+          </div>
+          <ol>
+            <li>
+              <h3>Install the command line tool</h3>
+              <p>If you do not have pipx on Windows yet, install it first, then open a new terminal.</p>
+              <Command>{"py -m pip install --user pipx\npy -m pipx ensurepath"}</Command>
+              <p>Then install SentinelX. This works on Windows, Linux and macOS.</p>
+              <Command>{'pipx install "git+https://github.com/annazka/SentinelX.git#subdirectory=agent"'}</Command>
+            </li>
+            <li>
+              <h3>Connect your application</h3>
+              <p>Go to the folder of your application. If you need an account, create one and confirm your email.</p>
+              <Command>sentinelx init --signup</Command>
+              <p>Once you have an account, register the application. The tool asks for its name, its health check URL, what to monitor and an optional log file.</p>
+              <Command>sentinelx init</Command>
+            </li>
+            <li>
+              <h3>Start monitoring</h3>
+              <p>Keep this terminal open while the agent runs.</p>
+              <Command>sentinelx start</Command>
+              <p>In a second terminal, in the same folder, check the connection and open the dashboard.</p>
+              <Command>{"sentinelx status\nsentinelx dashboard"}</Command>
+            </li>
+            <li>
+              <h3>Turn on safeguards</h3>
+              <p>Your application needs endpoints that apply, roll back and verify each action. Describe them in a file based on the <a href={`${repo}/blob/main/agent/application.integration.example.json`}>example configuration</a>.</p>
+              <Command>sentinelx integrate application.integration.json</Command>
+              <p>Test the endpoints in staging, then restart the agent. Autopilot is turned on separately for each application in the SentinelX backend.</p>
+            </li>
+          </ol>
+        </section>
       </main>
       <footer>
         <Closing />
         <div className="footer-row">
           <p>Made for GenHacks.</p>
-          <nav aria-label="Footer"><a href="#top">Back to top</a><a href={dashboard}>Dashboard</a><a href="https://github.com/annazka/SentinelX">GitHub</a></nav>
+          <nav aria-label="Footer"><a href="#top">Back to top</a><a href="#install">Install</a><a href={repo}>GitHub</a></nav>
         </div>
         <p className="wordmark" aria-hidden="true"><Logo /></p>
       </footer>

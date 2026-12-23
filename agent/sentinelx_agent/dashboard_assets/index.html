@@ -93,13 +93,12 @@
 
   <section data-view="agents" class="fleet" hidden>
     <div>
-      <div class="row"><h2>Applications</h2><button class="btn" id="open-onboarding">Hubungkan website</button></div>
+      <div class="row"><h2>Applications</h2></div>
       <div id="apps"></div>
-      <form id="add-app"><label for="app-name">New application</label>
-        <div class="row"><input id="app-name" maxlength="120" placeholder="Name" autocomplete="off" required><button class="btn">Register</button></div></form>
+
     </div>
     <div>
-      <div class="row"><h2 id="agents-title">Agents</h2><button class="btn" id="add-agent">Register agent</button></div>
+      <div class="row"><h2 id="agents-title">Agents</h2></div>
       <p id="fleet-note" role="status"></p>
       <div id="token"></div>
       <div id="agent-list"></div>
@@ -108,44 +107,11 @@
   </section>
   <section data-view="policy" id="rules" class="rules" hidden></section>
 </main>
-<dialog id="onboarding" aria-labelledby="onboarding-title">
-  <div class="row">
-    <h2 id="onboarding-title">Hubungkan website</h2>
-    <button class="btn" id="close-onboarding" type="button">Tutup</button>
-  </div>
-  <form id="onboarding-form">
-    <p>Agent akan mengecek URL yang bisa dijangkau dari mesin tempat agent berjalan.</p>
-    <label>Nama aplikasi <input name="name" maxlength="120" required autofocus></label>
-    <label>URL health check <input name="url" type="url" placeholder="https://website-kamu.com/health" required></label>
-    <label>Kondisi yang dipantau
-      <select name="source">
-        <option value="application">Ketersediaan website</option>
-        <option value="auth">Layanan login</option>
-        <option value="database">Koneksi database</option>
-        <option value="external_api">API eksternal</option>
-      </select>
-    </label>
-    <button class="btn primary" type="submit">Daftarkan website dan agent</button>
-  </form>
-  <section id="onboarding-install" hidden>
-    <h3>Jalankan agent</h3>
-    <p>Unduh konfigurasi, lalu buka PowerShell di mesin Windows yang punya Git dan Python 3.12. Tempel perintah setup dan pilih file yang tadi diunduh. Biarkan terminal terbuka agar agent terus berjalan.</p>
-    <div class="actions">
-      <button class="btn primary" id="onboarding-download" type="button">Unduh konfigurasi agent</button>
-      <button class="btn" id="copy-agent-setup" type="button">Salin perintah PowerShell</button>
-      <button class="btn" id="onboarding-check" type="button">Cek koneksi</button>
-    </div>
-    <textarea id="onboarding-command" aria-label="Perintah setup agent" readonly hidden></textarea>
-    <p class="soft">File konfigurasi berisi token agent. Untuk Linux atau host lain, simpan file itu sebagai <code>agent/.env</code> dan ikuti <a href="https://github.com/annazka/SentinelX/tree/main/agent">panduan agent</a>.</p>
-  </section>
-  <p id="onboarding-status" role="status" aria-live="polite"></p>
-  <button class="btn primary" id="onboarding-finish" type="button" hidden>Buka monitoring live</button>
-</dialog>
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script src="live.js"></script>
 <script src="app.js"></script>
 <script src="fleet.js"></script>
-<script src="onboarding.js"></script>
+
 </body>
 </html>

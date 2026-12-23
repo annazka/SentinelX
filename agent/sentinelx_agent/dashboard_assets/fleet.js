@@ -18,8 +18,6 @@ function renderFleet() {
     return `<button data-app="${a.application_id}" data-key="${a.application_id}" aria-pressed="${on}" ${off}><b>${esc(a.name)}</b><small>${on ? 'Shown now' : 'Show this one'}</small></button>`;
   }).join('') || '<p class="soft">No application yet.</p>');
   $('agents-title').textContent = app ? `Agents of ${app.name}` : 'Agents';
-  $('add-agent').disabled = !app || page.busy;
-  $('add-app').querySelector('button').disabled = page.busy;
   if ($('fleet-note').textContent !== page.note) $('fleet-note').textContent = page.note;
   put('token', page.issued ? `<div class="issued"><strong>Copy this token now</strong><p>It is shown only once. If you lose it, rotate the token to get a new one.</p>
     <code id="token-value">${esc(page.issued.token)}</code><div class="actions"><button class="btn dark" data-copy="token-value">Copy token</button><button class="btn" id="token-done">I saved it</button></div></div>` : '');
@@ -29,23 +27,10 @@ function renderFleet() {
       a.revoked_at ? '' : ask
         ? `<p>${ask[1]}</p><div class="actions"><button class="btn primary" data-sure="${page.ask.what}" data-key="sure" ${off}>${ask[0]}</button><button class="btn" data-cancel data-key="cancel">Cancel</button></div>`
         : `<div class="actions">${Object.entries(RISKY).map(([what, [name]]) => `<button class="btn" data-ask="${what}" data-id="${a.agent_id}" data-key="${what}-${a.agent_id}" ${off}>${name}</button>`).join('')}</div>`}</div>`;
-  }).join('') || (app ? '<p class="soft">No agent yet. Register one to get its token.</p>' : ''));
+  }).join('') || (app ? '<p class="soft">No agent yet. Run sentinelx init.</p>' : ''));
 
-  const target = page.issued?.agent_id || agents.find((a) => !a.revoked_at)?.agent_id;
-  put('guide', `<h2>Install an agent</h2>
-    <ol>
-      <li><p>Register an agent and copy its token.</p></li>
-      <li><p>In the <code>agent</code> folder, copy <code>.env.example</code> to <code>.env</code> and set these four values.</p>
-        <pre id="env">SENTINELX_BACKEND_URL=${esc((live && CONFIG.apiUrl) || 'http://127.0.0.1:8000')}
-SENTINELX_APPLICATION_ID=${app?.application_id || ''}
-SENTINELX_AGENT_ID=${target || ''}
-SENTINELX_AGENT_TOKEN=${page.issued ? esc(page.issued.token) : 'paste the token here'}</pre>
-        <button class="btn" data-copy="env" data-key="env">Copy values</button></li>
-      <li><p><b>For a real application:</b> list its health checks in <code>.env</code>. Then run this in the <code>agent</code> folder. <code>agent/README.md</code> explains how to let the agent apply safeguards.</p>
-        <pre id="run">pip install -r requirements.txt
-python -m sentinelx_agent.main</pre><button class="btn" data-copy="run" data-key="run">Copy commands</button></li>
-      <li><p>The agent turns <b>Online</b> on this page after its first heartbeat.</p></li>
-    </ol>`);
+  put('guide', '<h2>Connect from the terminal</h2><p>From your application directory, run <code>sentinelx init</code> and <code>sentinelx start</code>. If you rotate a token, update <code>SENTINELX_AGENT_TOKEN</code> in that project’s <code>.sentinelx/.env</code> and restart its agent.</p><pre>sentinelx status</pre>');
+
 }
 
 // Runs one change and keeps a new token on screen. what: a name in fleetApi
@@ -59,7 +44,6 @@ async function change(what, ...args) {
     const result = await fleetApi[what](...args);
     if (result?.token) page.issued = result;
     page.ask = null;
-    if (what === 'addApp') $('add-app').reset();
   } catch (e) { page.note = e.status ? e.message : 'The backend did not answer.'; }
   page.busy = false;
   renderFleet();
@@ -82,9 +66,7 @@ document.querySelector('.fleet').addEventListener('click', (e) => {
   else if (d.ask) { page.ask = { what: d.ask, id: d.id }; renderFleet(); $('agent-list').querySelector('[data-cancel]').focus(); }
   else if ('cancel' in d) { page.ask = null; renderFleet(); }
   else if (d.sure) change(d.sure, page.ask.id);
-  else if (b.id === 'add-agent') change('addAgent');
   else if (b.id === 'token-done') { page.issued = null; page.note = ''; renderFleet(); }
 });
-$('add-app').addEventListener('submit', (e) => { e.preventDefault(); const name = $('app-name').value.trim(); if (name) change('addApp', name); });
 
 route();

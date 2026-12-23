@@ -7,9 +7,8 @@ export function GET() {
     supabaseKey: process.env.SUPABASE_PUBLISHABLE_KEY || "",
   };
 
-  return new Response(`const CONFIG = ${JSON.stringify(config)};\n`, {
+  return Response.json(config, {
     headers: {
-      "Content-Type": "application/javascript; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
