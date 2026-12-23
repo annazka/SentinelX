@@ -4,6 +4,10 @@ services:
       context: ./backend
     env_file:
       - ./backend/.env
+    environment:
+      SENTINELX_SANDBOX_CONTROL_URL: http://sentinelx-sandbox:8090
+      SENTINELX_SANDBOX_APPLICATION_ID: ${SENTINELX_APPLICATION_ID:?Set SENTINELX_APPLICATION_ID in .env}
+      SENTINELX_SANDBOX_CONTROL_TOKEN: ${SENTINELX_SANDBOX_CONTROL_TOKEN:?Set a sandbox control token in .env}
     ports:
       - "127.0.0.1:8000:8000"
     read_only: true

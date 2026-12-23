@@ -68,7 +68,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         raise ValueError("SENTINELX_BACKEND_URL must be an absolute HTTP(S) URL")
     if parsed.username or parsed.password:
         raise ValueError("Do not put credentials in SENTINELX_BACKEND_URL")
-    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}:
+    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1", "host.docker.internal", "sentinelx-backend"}:
         raise ValueError("Use HTTPS for a non-local backend URL")
     if len(agent_token) < 32 or len(agent_token) > 128 or not agent_token.startswith("sx_"):
         raise ValueError("SENTINELX_AGENT_TOKEN has an invalid format")
