@@ -139,7 +139,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
     if (inc.status === 'escalated') {
       if (!action) [inc.step, inc.why] = [1, 'The analysis did not find a safe action.'];
       else if (approval?.decision === 'rejected') { inc.status = 'rejected'; [inc.step, inc.why] = [2, 'You rejected the safeguard, so nothing was changed.']; }
-      else if (action.status === 'rejected') [inc.step, inc.why] = action.dispatched_at ? [3, 'The agent refused the action, so nothing was changed.'] : [2, 'The policy blocked the action, so nothing was changed.'];
+      else if (action.status === 'rejected') [inc.step, inc.why] = action.dispatched_at ? [3, action.evidence?.[0] || 'The agent refused the action, so nothing was changed.'] : [2, 'The policy blocked the action, so nothing was changed.'];
       else if (action.status !== 'succeeded') [inc.step, inc.why] = [3, action.status === 'timed_out' ? 'The agent did not answer in time. The safeguard may not be on.' : 'The agent could not apply the safeguard.'];
       else [inc.step, inc.why] = [4, rolledBack ? `Verification failed (${inc.passed} of ${checks.length} passed). The safeguard was rolled back.` : `Verification failed (${inc.passed} of ${checks.length} passed). Review the action evidence.`];
       inc.failed = inc.status === 'escalated';

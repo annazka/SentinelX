@@ -21,6 +21,21 @@ def _stop(_signum: int, _frame: object) -> None:
     stopping = True
 
 
+def poll_action(api: AgentAPI, executor: ActionExecutor | None) -> None:
+    if executor:
+        executor.retry_pending()
+    action = api.claim_action()
+    if not action:
+        return
+    if executor:
+        executor.process(action)
+    else:
+        api.action_result(action["action_id"], "rejected", [
+            "This agent is configured for monitoring only. Application mitigation endpoints have not been configured."
+        ])
+        logger.warning("Mitigation refused: application integration is not configured")
+
+
 def run(env_file: Path | None = None) -> None:
     global stopping
     settings = load_settings(env_file)
@@ -67,12 +82,9 @@ def run(env_file: Path | None = None) -> None:
                     agent_status = "degraded" if delivery_failed else "healthy"
                 next_telemetry = now + settings.telemetry_interval
 
-            if executor and now >= next_action_poll:
+            if now >= next_action_poll:
                 try:
-                    executor.retry_pending()
-                    action = api.claim_action()
-                    if action:
-                        executor.process(action)
+                    poll_action(api, executor)
                 except AgentAPIError as error:
                     # A 409 here means the heartbeat has not been accepted yet.
                     logger.debug("Action claim unavailable: %s", error)

@@ -151,6 +151,7 @@ def initialize(directory: Path, config_url: str, signup: bool) -> None:
         "SENTINELX_AGENT_TOKEN": agent["token"],
         "SENTINELX_HEALTH_CHECKS_JSON": json.dumps([{"name": "Website health", "url": url, "source": source}]),
         "SENTINELX_LOG_SOURCES_JSON": json.dumps({log_path: source} if log_path else {}),
+        "SENTINELX_METRICS_ENABLED": "false",
         "SENTINELX_APPLICATION_INTEGRATION": "",
         "SENTINELX_APPLICATION_CONTROL_TOKEN": "",
         "SENTINELX_APPLICATION_PROBE_TOKEN": "",
@@ -189,6 +190,8 @@ def main() -> None:
         for key, value in dotenv_values(env, interpolate=False).items():
             if key.startswith("SENTINELX_") and value is not None:
                 os.environ[key] = value
+        # The local machine may be an external HTTP monitor, not the application host.
+        os.environ.setdefault("SENTINELX_METRICS_ENABLED", "false")
         settings = load_settings(env)
         if args.command == "integrate":
             from .application import ApplicationIntegration

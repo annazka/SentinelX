@@ -6,6 +6,8 @@ Install with `pipx install "git+https://github.com/annazka/SentinelX.git#subdire
 
 For an existing application-specific mitigation contract, run `sentinelx integrate application.integration.json` and provide the dedicated control and optional probe token. The CLI validates the configuration locally. Test the actual endpoints before enabling Autopilot for the registered application on the backend.
 
+CLI projects monitor the configured application endpoints by default. Enable `SENTINELX_METRICS_ENABLED=true` in the project's `.sentinelx/.env` only when the agent runs on the application host and its CPU and memory readings represent that host. A monitoring-only agent reports that it cannot execute approved mitigations until application integration is configured.
+
 The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.
 
 ## Configure
