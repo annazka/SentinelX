@@ -4,8 +4,8 @@ import "./globals.css";
 const geologica = Geologica({ subsets: ["latin"], weight: ["300", "400", "500", "600"] });
 
 export const metadata = {
-  title: "SentinelX: detect incidents, restore services",
-  description: "Monitor your application, contain incidents with approved safeguards, and verify the recovery from one dashboard.",
+  title: "SentinelX | Application monitoring and incident mitigation",
+  description: "Monitor a website by URL or connect your application for policy-checked mitigation, verification and rollback. View live incidents in your local dashboard.",
 };
 
 export const viewport = { themeColor: "#070708" };

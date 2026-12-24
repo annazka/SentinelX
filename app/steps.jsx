@@ -5,9 +5,9 @@ import AsciiX from "./ascii-x";
 
 const steps = [
   ["Detect", "The agent reads logs and health checks. When they match a detection rule, an incident is opened.", { auth: 1 }],
-  ["Diagnose", "AI reads the evidence in the logs, explains the cause and proposes one safeguard.", { auth: 0.8 }],
-  ["Protect", "The policy checks the proposal. You approve it, or Autopilot does for applications that have it turned on.", { auth: 0.4 }],
-  ["Verify", "The agent tests function and security. If a check fails, it tries to roll the change back.", {}],
+  ["Diagnose", "Gemini analyzes selected incident evidence, reports a suspected cause and can propose a safeguard.", { auth: 0.8 }],
+  ["Protect", "The policy checks the proposal. Autopilot can authorize a permitted action you configured for the application.", { auth: 0.4 }],
+  ["Verify", "The agent checks that an unaffected route still works and that containment took effect. If verification fails, it attempts rollback and escalates the incident.", {}],
 ];
 
 export default function Steps() {

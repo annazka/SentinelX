@@ -101,6 +101,10 @@ main > .light + .light { padding-top: 0; }
 .scope-list li { border-top: 1px solid #c7c7ce; padding-top: 18px; }
 .scope-list p, .scope-note { margin-top: 12px; }
 .scope-note { max-width: 72ch; margin-top: 28px; }
+.validation-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+.validation-results div { border-top: 1px solid #bdbdc4; padding-top: 12px; }
+.validation-results dt { font-weight: 600; }
+.validation-results dd { margin: 6px 0 0; overflow-wrap: anywhere; }
 
 /* Questions */
 .questions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 40px; }
@@ -115,6 +119,9 @@ main > .light + .light { padding-top: 0; }
 .install { display: grid; grid-template-columns: 1fr 1.4fr; gap: 40px; }
 .install-copy { position: sticky; top: 120px; align-self: start; }
 .install-copy p { max-width: 38ch; margin: 22px 0 12px; }
+.install-links { display: grid; gap: 8px; margin: 20px 0; }
+.install-links a, .setup-fields a { text-decoration: underline; text-underline-offset: 4px; }
+.install li[id] { scroll-margin-top: 100px; }
 .install p { color: #cfcfd4; }
 .install ol { display: grid; gap: 64px; min-width: 0; }
 .install li { min-width: 0; }
@@ -163,7 +170,7 @@ footer { overflow: hidden; }
   .steps-x { order: -1; top: 72px; z-index: 1; height: 40svh; margin: 0 calc(-1 * var(--gutter)); }
   .steps li, .steps li:first-child { min-height: 46svh; }
   .steps li p { font-size: 18px; line-height: 27px; }
-  .screens, .questions, .install, .failures, .scope-list { grid-template-columns: 1fr; }
+  .screens, .questions, .install, .failures, .scope-list, .validation-results { grid-template-columns: 1fr; }
   .screens-copy, .install-copy { position: static; }
   .screens figcaption { display: block; }
   .failures { gap: 32px; }
