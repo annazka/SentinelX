@@ -53,7 +53,8 @@ class ApplicationIntegration:
                 if not isinstance(probe.get("name"), str) or not 1 <= len(probe["name"]) <= 200:
                     raise ValueError("Verification probe requires a name")
                 status = probe["expected_status"]
-                if type(status) is not int or not 200 <= status < 500 or 300 <= status < 400:
+                expected_containment = (status == 503 and probe["category"] == "security" and bool(probe.get("expected_json")))
+                if type(status) is not int or (not expected_containment and (not 200 <= status < 500 or 300 <= status < 400)):
                     raise ValueError("Verification requires an explicit successful or expected denial status")
                 if not isinstance(probe.get("expected_json", {}), dict):
                     raise ValueError("Expected JSON must be an object of field/value assertions")

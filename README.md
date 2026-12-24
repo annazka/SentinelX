@@ -24,7 +24,7 @@ sentinelx status
 sentinelx dashboard
 ```
 
-The dashboard is served only on `http://127.0.0.1:3000`. If that port is occupied, use `sentinelx dashboard --port 3001`. Sign in with your SentinelX account. Configuration is stored in the project's ignored `.sentinelx/` directory. Read the [agent integration guide](agent/README.md#real-application-integration) to implement apply, rollback and verification endpoints, then run `sentinelx integrate application.integration.json` before restarting the agent.
+The dashboard is served only on `http://127.0.0.1:3000`. If that port is occupied, use `sentinelx dashboard --port 3001`. Sign in with your SentinelX account. Configuration is stored in the project's ignored `.sentinelx/` directory. For Next.js, FastAPI, Express.js or Docker, start the real application and run `sentinelx integrate` to configure a local HTTP gateway with fail-closed or circuit-breaker safeguards. Access the application through the gateway at `http://127.0.0.1:8088`. For additional application-specific actions, see the [agent integration guide](agent/README.md#real-application-integration).
 
 ## Web deployment
 
@@ -34,7 +34,7 @@ For local development, run `npm run dev -- --port 3001` from the repository root
 
 ## Live mode
 
-To run an application on Autopilot, apply the current `backend/sql/policy_approval.sql` and `backend/sql/action_dispatch.sql` in Supabase in that order. Add its UUID to `SENTINELX_AUTOPILOT_APPLICATION_IDS` in `backend/.env` and restart the backend. The backend worker analyzes detected incidents, validates the proposed safeguard, and authorizes eligible actions even when the dashboard is closed. Existing proposals awaiting approval for the configured application are eligible too. The agent still verifies each action and reports the outcome. Remove the UUID and restart the backend to stop new Autopilot authorizations. Already authorized actions may still be picked up by the agent.
+To enable owner-controlled Autopilot, apply `backend/sql/policy_approval.sql`, `backend/sql/action_dispatch.sql`, then `backend/sql/application_autopilot.sql` in Supabase and deploy the backend. After configuring an integration, an application owner uses `sentinelx autopilot on` or `sentinelx autopilot off`. The backend worker analyzes detected incidents and authorizes policy-validated actions even when the dashboard is closed. Server-configured application IDs in `SENTINELX_AUTOPILOT_APPLICATION_IDS` are still supported. Already authorized actions may still be picked up by the agent after opt-out. For the local gateway, `sentinelx restore` releases containment after the dependency and public route recover.
 The dashboard reads application telemetry from the FastAPI backend.
 
 Run the agent and local dashboard as shown above. Sign in with the account used during initialization.

@@ -6,6 +6,7 @@ import getpass
 import json
 import os
 import re
+import secrets
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -88,6 +89,84 @@ def write_private(path: Path, text: str) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         stream.write(text)
+
+
+def update_env(path: Path, changes: dict) -> None:
+    values = dict(dotenv_values(path, interpolate=False))
+    values.update(changes)
+    temporary = path.with_suffix(f".{secrets.token_hex(4)}.tmp")
+    write_private(temporary, "".join(f"{key}={json.dumps(value or '', ensure_ascii=False)}\n" for key, value in values.items()))
+    temporary.replace(path)
+
+
+def configure_gateway(project: Path, directory: Path, settings, args) -> None:
+    from .gateway import ACTIONS, detect_framework, integration_contract, validate_gateway
+    from .application import ApplicationIntegration
+    from .executor import ALLOWED_ACTIONS
+
+    if settings.application_integration or (directory / "gateway.json").exists():
+        raise ValueError("An integration is already configured for this project. Preserve its state and active safeguards.")
+    framework = args.framework or detect_framework(project)
+    original = settings.health_checks[0] if settings.health_checks else None
+    guessed = urlsplit(original.url) if original else None
+    default_upstream = f"{guessed.scheme}://{guessed.netloc}" if guessed else ""
+    upstream = secure_origin(args.upstream or input(f"Running {framework} application origin [{default_upstream}]: ").strip() or default_upstream)
+    default_source = original.source if original and original.source in ACTIONS else "auth"
+    source = args.source or input(f"Dependency to protect (auth/external_api) [{default_source}]: ").strip() or default_source
+    health_default = guessed.path if guessed and guessed.path != "/" else "/health"
+    health_path = args.health_path or input(f"Real dependency health endpoint [{health_default}]: ").strip() or health_default
+    public_path = args.public_path or input("Public route that must remain available [/]: ").strip() or "/"
+    protected_path = args.protected_path or input("Actual route prefix to block during a dependency failure (e.g. /api/private): ").strip()
+    config = {"framework": framework, "upstream": upstream, "source": source, "health_path": health_path,
+              "public_path": public_path, "protected_path": protected_path, "port": args.gateway_port}
+    validate_gateway(config)
+    with httpx.Client(timeout=10, follow_redirects=False) as client:
+        if client.get(upstream + public_path).status_code != 200:
+            raise ValueError("Start the application and choose a public route that currently returns HTTP 200.")
+        if client.get(upstream + health_path).status_code not in {200, 500, 502, 503, 504}:
+            raise ValueError("Choose an existing, read-only dependency health endpoint returning 200 or 5xx.")
+    path = directory / "gateway-integration.json"
+    control = secrets.token_urlsafe(32)
+    contract = integration_contract(config, settings.application_id)
+    write_private(path, json.dumps(contract, indent=2))
+    configured = replace(settings, application_integration=path, application_control_token=control, application_probe_token="")
+    adapter = ApplicationIntegration(configured, set(ALLOWED_ACTIONS.values()))
+    adapter.close()
+    write_private(directory / "gateway.json", json.dumps(config, indent=2))
+    checks = [{"name": f"{framework} {source}", "url": f"http://127.0.0.1:{config['port']}/__sentinelx/health", "source": source}]
+    update_env(directory / ".env", {"SENTINELX_APPLICATION_INTEGRATION": str(path),
+               "SENTINELX_APPLICATION_CONTROL_TOKEN": control, "SENTINELX_APPLICATION_PROBE_TOKEN": "",
+               "SENTINELX_HEALTH_CHECKS_JSON": json.dumps(checks)})
+    print(f"Gateway integration configured for {framework}. Run sentinelx start while your application is running.")
+    print(f"Open http://127.0.0.1:{config['port']} to use the protected application. Requests to the original port bypass the gateway.")
+
+
+def change_autopilot(directory: Path, settings, enabled: bool) -> None:
+    if enabled and not settings.application_integration:
+        raise ValueError("Configure mitigation with sentinelx integrate before enabling Autopilot.")
+    config = json.loads((directory / "dashboard.json").read_text(encoding="utf-8"))
+    actions = []
+    if enabled:
+        from .application import ApplicationIntegration
+        from .executor import ALLOWED_ACTIONS
+        adapter = ApplicationIntegration(settings, set(ALLOWED_ACTIONS.values()))
+        try:
+            actions = list(adapter.actions)
+        finally:
+            adapter.close()
+    email = input("Account email: ").strip()
+    password = getpass.getpass("Account password: ")
+    with httpx.Client(timeout=15) as client:
+        auth = client.post(f"{config['supabaseUrl']}/auth/v1/token?grant_type=password",
+                           headers={"apikey": config["supabaseKey"]}, json={"email": email, "password": password})
+        auth.raise_for_status()
+        token = auth.json()["access_token"]
+        response = client.post(f"{settings.backend_url}/api/v1/applications/{settings.application_id}/autopilot",
+                               headers={"Authorization": f"Bearer {token}"}, json={"enabled": enabled, "actions": actions})
+        response.raise_for_status()
+        if response.json()["autopilot"] is not enabled:
+            raise ValueError("Backend did not confirm the requested Autopilot setting.")
+    print(f"Autopilot {'enabled' if enabled else 'disabled'} for this application.")
 
 
 def initialize(directory: Path, config_url: str, signup: bool) -> None:
@@ -173,8 +252,18 @@ def main() -> None:
     init.add_argument("--signup", action="store_true", help="Create a SentinelX account")
     init.add_argument("--config-url", default=DEFAULT_CONFIG_URL)
     commands.add_parser("start", help="Run the agent in the foreground")
-    integration = commands.add_parser("integrate", help="Configure an existing application mitigation contract")
-    integration.add_argument("file", type=Path, help="Application integration JSON with real apply, rollback and verification endpoints")
+    integration = commands.add_parser("integrate", help="Install the gateway SDK or configure a custom mitigation contract")
+    integration.add_argument("file", type=Path, nargs="?", help="Optional custom application integration JSON")
+    integration.add_argument("--framework", choices=["nextjs", "fastapi", "express", "docker"])
+    integration.add_argument("--upstream", help="Running application's HTTP(S) origin")
+    integration.add_argument("--source", choices=["auth", "external_api"])
+    integration.add_argument("--health-path", help="Actual dependency health endpoint")
+    integration.add_argument("--public-path", help="Public route that must remain available")
+    integration.add_argument("--protected-path", help="Route prefix to contain if the dependency fails")
+    integration.add_argument("--gateway-port", type=int, default=8088)
+    autopilot = commands.add_parser("autopilot", help="Enable or disable automatic mitigation for your application")
+    autopilot.add_argument("mode", choices=["on", "off"])
+    commands.add_parser("restore", help="Release a gateway safeguard after the upstream recovers")
     dashboard = commands.add_parser("dashboard", help="Open the dashboard on localhost")
     dashboard.add_argument("--port", type=int, default=3000)
     commands.add_parser("status", help="Check the configured backend and target endpoints")
@@ -194,6 +283,9 @@ def main() -> None:
         os.environ.setdefault("SENTINELX_METRICS_ENABLED", "false")
         settings = load_settings(env)
         if args.command == "integrate":
+            if args.file is None:
+                configure_gateway(args.project.resolve(), directory, settings, args)
+                return
             from .application import ApplicationIntegration
             from .executor import ALLOWED_ACTIONS
             path = args.file.resolve()
@@ -203,16 +295,36 @@ def main() -> None:
                                  application_control_token=control, application_probe_token=probe)
             adapter = ApplicationIntegration(configured, set(ALLOWED_ACTIONS.values()))
             adapter.close()
-            values = dict(dotenv_values(env, interpolate=False))
-            values.update(SENTINELX_APPLICATION_INTEGRATION=str(path), SENTINELX_APPLICATION_CONTROL_TOKEN=control,
-                          SENTINELX_APPLICATION_PROBE_TOKEN=probe)
-            temporary = env.with_suffix(".tmp")
-            write_private(temporary, "".join(f"{key}={json.dumps(value or '', ensure_ascii=False)}\n" for key, value in values.items()))
-            temporary.replace(env)
+            if (directory / "gateway.json").exists():
+                raise ValueError("This project already has a gateway integration. Preserve its active safeguard state.")
+            update_env(env, {"SENTINELX_APPLICATION_INTEGRATION": str(path), "SENTINELX_APPLICATION_CONTROL_TOKEN": control,
+                            "SENTINELX_APPLICATION_PROBE_TOKEN": probe})
             print("Integration configuration validated. Test the real endpoints in staging before enabling Autopilot on the backend.")
         elif args.command == "start":
             from .main import run
-            run(env)
+            gateway = directory / "gateway.json"
+            if gateway.exists():
+                from .gateway import gateway_server
+                config = json.loads(gateway.read_text(encoding="utf-8"))
+                with gateway_server(config, directory / "gateway.sqlite", settings.application_control_token,
+                                    settings.application_id, settings.agent_id):
+                    run(env)
+            else:
+                run(env)
+        elif args.command == "autopilot":
+            change_autopilot(directory, settings, args.mode == "on")
+        elif args.command == "restore":
+            from .gateway import GatewayState
+            gateway = directory / "gateway.json"
+            if not gateway.exists():
+                raise ValueError("No gateway integration is configured.")
+            config = json.loads(gateway.read_text(encoding="utf-8"))
+            with httpx.Client(timeout=10, follow_redirects=False) as client:
+                for path in (config["health_path"], config["public_path"]):
+                    if client.get(config["upstream"].rstrip("/") + path).status_code != 200:
+                        raise ValueError("The dependency or public route has not recovered.")
+            GatewayState(directory / "gateway.sqlite").restore()
+            print("Gateway safeguard released after checking the recovered upstream.")
         elif args.command == "dashboard":
             from .local_dashboard import serve
             config = json.loads((directory / "dashboard.json").read_text(encoding="utf-8"))

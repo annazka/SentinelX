@@ -103,6 +103,10 @@ main > .light + .light { padding-top: 0; }
 .failures svg { flex: none; width: 84px; fill: #b4b4bb; }
 .failures .hit { fill: var(--red); }
 .failures li p { margin-top: 6px; }
+.scope-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 4vw, 64px); margin-top: 36px; }
+.scope-list li { border-top: 1px solid #c7c7ce; padding-top: 18px; }
+.scope-list p, .scope-note { margin-top: 12px; }
+.scope-note { max-width: 72ch; margin-top: 28px; }
 
 /* Questions */
 .questions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 40px; }
@@ -123,6 +127,10 @@ main > .light + .light { padding-top: 0; }
 .install li p { max-width: 62ch; margin-top: 12px; }
 .install li p a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 .install li p a:hover { color: var(--red); }
+.setup-fields { display: grid; gap: 10px; margin-top: 16px; }
+.setup-fields div { border-top: 1px solid #36363d; padding-top: 10px; }
+.setup-fields dt { font-weight: 600; }
+.setup-fields dd { margin: 3px 0 0; color: #cfcfd4; overflow-wrap: anywhere; }
 .command { display: flex; margin-top: 14px; background: var(--panel); }
 .command pre { flex: 1; min-width: 0; padding: 16px 20px; overflow-x: auto; font: 15px/24px ui-monospace, Consolas, Menlo, monospace; }
 .command code { font: inherit; }
@@ -161,7 +169,7 @@ footer { overflow: hidden; }
   .steps-x { order: -1; top: 72px; z-index: 1; height: 40svh; margin: 0 calc(-1 * var(--gutter)); }
   .steps li, .steps li:first-child { min-height: 46svh; }
   .steps li p { font-size: 18px; line-height: 27px; }
-  .screens, .questions, .install, .failures { grid-template-columns: 1fr; }
+  .screens, .questions, .install, .failures, .scope-list { grid-template-columns: 1fr; }
   .screens-copy, .install-copy { position: static; }
   .screens figcaption { display: block; }
   .failures { gap: 32px; }

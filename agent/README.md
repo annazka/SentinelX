@@ -6,6 +6,24 @@ Install with `pipx install "git+https://github.com/annazka/SentinelX.git#subdire
 
 For an existing application-specific mitigation contract, run `sentinelx integrate application.integration.json` and provide the dedicated control and optional probe token. The CLI validates the configuration locally. Test the actual endpoints before enabling Autopilot for the registered application on the backend.
 
+### Automatic gateway SDK (Next.js, FastAPI, Express.js, Docker)
+
+Start your actual application with its usual command (for example `npm run dev`, `uvicorn main:app`, `npm start`, or `docker compose up` with the application port published). In that project's directory:
+
+```sh
+sentinelx init
+sentinelx integrate
+sentinelx start
+```
+
+The CLI detects the framework from its manifest or Docker configuration. Supply the already-running application origin, an actual health route for its authentication or external API dependency, a public route that returns HTTP 200, and the real route prefix that should be contained during the failure. For ambiguous projects, use `sentinelx integrate --framework nextjs` (or `fastapi`, `express`, `docker`). For automation, use `--upstream`, `--source`, `--health-path`, `--public-path`, `--protected-path`, and optionally `--gateway-port`.
+
+Use the application through `http://127.0.0.1:8088` (the default gateway port). Requests through the original application origin bypass the gateway. The local SDK forwards actual HTTP traffic, persists action state in `.sentinelx/gateway.sqlite`, and enforces fail-closed blocking (HTTP 403) for the configured authentication route or opens a circuit breaker (HTTP 503) for the configured external API route. The unaffected public route and protected route are tested independently by the existing agent.
+
+In a second terminal, run `sentinelx autopilot on` using your SentinelX account, then `sentinelx dashboard`. The backend requires the `backend/sql/application_autopilot.sql` migration for owner opt-in. When the dependency has recovered, `sentinelx restore` checks the original health and public endpoints before releasing the local safeguard. `sentinelx autopilot off` stops new automatic authorizations.
+
+This adapter is designed for local HTTP applications and testing. It does not insert framework-specific middleware into arbitrary code, restart Docker containers, repair application databases, or handle WebSocket upgrades. The application must supply a meaningful dependency health endpoint. For production use, traffic must pass through a deliberately deployed gateway or application-native safeguards; the bundled gateway listens only on loopback. Other action types still require the custom integration contract.
+
 CLI projects monitor the configured application endpoints by default. Enable `SENTINELX_METRICS_ENABLED=true` in the project's `.sentinelx/.env` only when the agent runs on the application host and its CPU and memory readings represent that host. A monitoring-only agent reports that it cannot execute approved mitigations until application integration is configured.
 
 The local agent sends authenticated heartbeat and telemetry requests to the FastAPI backend. It polls for approved actions when application execution is configured. Action execution is restricted to the eight backend action types and an empty parameter object.

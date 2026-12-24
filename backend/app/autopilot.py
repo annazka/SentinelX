@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 from starlette.concurrency import run_in_threadpool
 
 from app.api.actions import validate_action
@@ -30,7 +32,7 @@ def analysis_due(runs: list[dict], now: datetime) -> bool:
     return False
 
 
-def process_application(application_id: str) -> None:
+def process_application(application_id: str, server_authorized: bool = True) -> None:
     application = supabase.table("applications").select("owner_id").eq(
         "application_id", application_id
     ).maybe_single().execute().data
@@ -58,7 +60,8 @@ def process_application(application_id: str) -> None:
                 action_id = action["action_id"]
                 if action["status"] == "proposed":
                     validate_action(UUID(action_id), owner_id)
-                supabase.rpc("authorize_autopilot_action", {
+                rpc = "authorize_autopilot_action" if server_authorized else "authorize_enabled_application_action"
+                supabase.rpc(rpc, {
                     "p_action_id": action_id,
                     "p_application_id": application_id,
                 }).execute()
@@ -67,11 +70,27 @@ def process_application(application_id: str) -> None:
                 logger.warning("Autopilot incident %s returned HTTP %s", incident_id, error.status_code)
 
 
+def enabled_applications() -> tuple[str, ...]:
+    try:
+        result = supabase.table("applications").select("application_id").eq("autopilot_enabled", True).execute()
+    except APIError as error:
+        if error.code in {"42703", "PGRST204"}:
+            return ()
+        raise
+    retired = os.getenv("SENTINELX_RETIRED_APPLICATION_ID") or os.getenv("SENTINELX_SANDBOX_APPLICATION_ID")
+    return tuple(row["application_id"] for row in result.data if row["application_id"] != retired)
+
+
 async def run_autopilot(application_ids: tuple[str, ...]) -> None:
     while True:
-        for application_id in application_ids:
+        try:
+            opted_in = await run_in_threadpool(enabled_applications)
+        except Exception:
+            logger.exception("Unable to load application Autopilot settings")
+            opted_in = ()
+        for application_id in dict.fromkeys((*application_ids, *opted_in)):
             try:
-                await run_in_threadpool(process_application, application_id)
+                await run_in_threadpool(process_application, application_id, application_id in application_ids)
             except Exception:
                 logger.exception("Autopilot cycle failed for application %s", application_id)
         await asyncio.sleep(5)
@@ -80,7 +99,7 @@ async def run_autopilot(application_ids: tuple[str, ...]) -> None:
 @asynccontextmanager
 async def autopilot_lifespan(_app):
     application_ids = autopilot_application_ids()
-    task = asyncio.create_task(run_autopilot(application_ids)) if application_ids else None
+    task = asyncio.create_task(run_autopilot(application_ids))
     try:
         yield
     finally:
