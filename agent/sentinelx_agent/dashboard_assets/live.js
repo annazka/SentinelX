@@ -76,7 +76,30 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   }
 
   let renewing = null; // Supabase accepts a refresh token once, so parallel requests share one renewal
-  const renew = () => (renewing ??= auth('token?grant_type=refresh_token', { refresh_token: session.refresh }).finally(() => { renewing = null; }));
+  async function localSession(operation, credential) {
+    const response = await fetch(`/local-session/${operation}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${credential}` }, signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw fail(response.status, 'CLI session unavailable. Run sentinelx login and reopen the dashboard.');
+    if (operation === 'logout') return;
+    const data = await response.json();
+    session = { token: data.access_token, localProof: data.localProof, until: Date.now() + data.expires_in * 1000 };
+    sessionStorage.setItem(KEY, JSON.stringify(session));
+  }
+
+  async function bootstrap() {
+    const link = new URLSearchParams(location.hash.slice(1)).get('session');
+    if (!link) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    session = null;
+    sessionStorage.removeItem(KEY);
+    try { await localSession('bootstrap', link); }
+    catch (error) { $('signin-error').textContent = error.message; }
+  }
+
+  const renew = () => (renewing ??= (session.localProof
+    ? localSession('renew', session.localProof)
+    : auth('token?grant_type=refresh_token', { refresh_token: session.refresh })).finally(() => { renewing = null; }));
 
   async function api(path, body, timeout = 10_000) {
     if (!session) throw fail(401, 'Signed out');
@@ -416,7 +439,10 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
     $('reject').onclick = () => decide('reject');
     $('run-main').onclick = () => { if (state.last?.stalled) analyse(state.last.id); };
     $('signout').hidden = false;
-    $('signout').onclick = () => signOut();
+    $('signout').onclick = async () => {
+      try { if (session?.localProof) await localSession('logout', session.localProof); }
+      finally { signOut(); }
+    };
     $('signin-switch').onclick = () => { signUp(!signingUp); route(); };
     fromEmail();
     $('signin').onsubmit = async (e) => {
@@ -439,7 +465,7 @@ const live = CONFIG.apiUrl && CONFIG.supabaseUrl && CONFIG.supabaseKey ? (() => 
   }
 
   return {
-    fleet, start, headline, poke, chart, rules: RULES_LIVE,
+    fleet, start, bootstrap, headline, poke, chart, rules: RULES_LIVE,
     steps: ['Detect', 'Diagnose', 'Approve', 'Protect', 'Verify'],
     get signedIn() { return !!session; },
     get agentLabel() { return !session ? '' : !loaded ? 'Connecting' : lost ? 'Reconnecting' : !agent ? 'No agent' : state.agent.online ? 'Agent online' : 'Agent offline'; },

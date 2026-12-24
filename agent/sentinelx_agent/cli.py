@@ -15,6 +15,7 @@ import httpx
 from dotenv import dotenv_values
 
 from .config import load_settings
+from .local_session import save_session
 
 
 DEFAULT_CONFIG_URL = "https://sentinelx-gules.vercel.app/api/config"
@@ -160,7 +161,9 @@ def change_autopilot(directory: Path, settings, enabled: bool) -> None:
         auth = client.post(f"{config['supabaseUrl']}/auth/v1/token?grant_type=password",
                            headers={"apikey": config["supabaseKey"]}, json={"email": email, "password": password})
         auth.raise_for_status()
-        token = auth.json()["access_token"]
+        auth_data = auth.json()
+        save_session(directory / "session.json", auth_data)
+        token = auth_data["access_token"]
         response = client.post(f"{settings.backend_url}/api/v1/applications/{settings.application_id}/autopilot",
                                headers={"Authorization": f"Bearer {token}"}, json={"enabled": enabled, "actions": actions})
         response.raise_for_status()
@@ -197,7 +200,8 @@ def initialize(directory: Path, config_url: str, signup: bool) -> None:
             json={"email": email, "password": password},
         )
         response.raise_for_status()
-        token = response.json().get("access_token")
+        auth_data = response.json()
+        token = auth_data.get("access_token")
         if not token:
             raise ValueError("Confirm your account by email, then run sentinelx init again.")
         headers = {"Authorization": f"Bearer {token}"}
@@ -241,6 +245,7 @@ def initialize(directory: Path, config_url: str, signup: bool) -> None:
     }
     write_private(env, "".join(f"{key}={json.dumps(value, ensure_ascii=False)}\n" for key, value in values.items()))
     write_private(directory / "dashboard.json", json.dumps({**config, "applicationId": application_id, "source": source}))
+    save_session(directory / "session.json", auth_data)
     print("Application and agent registered. Run sentinelx start in this directory.")
 
 
@@ -266,6 +271,7 @@ def main() -> None:
     commands.add_parser("restore", help="Release a gateway safeguard after the upstream recovers")
     dashboard = commands.add_parser("dashboard", help="Open the dashboard on localhost")
     dashboard.add_argument("--port", type=int, default=3000)
+    commands.add_parser("login", help="Refresh the local dashboard sign-in")
     commands.add_parser("status", help="Check the configured backend and target endpoints")
     args = parser.parse_args()
     directory = args.project.resolve() / ".sentinelx"
@@ -325,10 +331,19 @@ def main() -> None:
                         raise ValueError("The dependency or public route has not recovered.")
             GatewayState(directory / "gateway.sqlite").restore()
             print("Gateway safeguard released after checking the recovered upstream.")
+        elif args.command == "login":
+            config = json.loads((directory / "dashboard.json").read_text(encoding="utf-8"))
+            email = input("Account email: ").strip()
+            password = getpass.getpass("Account password: ")
+            response = httpx.post(f"{config['supabaseUrl']}/auth/v1/token?grant_type=password",
+                                  headers={"apikey": config["supabaseKey"]}, json={"email": email, "password": password}, timeout=15)
+            response.raise_for_status()
+            save_session(directory / "session.json", response.json())
+            print("Signed in. Run sentinelx dashboard.")
         elif args.command == "dashboard":
             from .local_dashboard import serve
             config = json.loads((directory / "dashboard.json").read_text(encoding="utf-8"))
-            serve(config, settings.backend_url, args.port)
+            serve(config, settings.backend_url, args.port, session_path=directory / "session.json")
         else:
             print(f"Application: {settings.application_id}")
             print(f"Agent: {settings.agent_id}")

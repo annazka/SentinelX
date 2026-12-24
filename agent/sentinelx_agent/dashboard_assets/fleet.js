@@ -69,4 +69,5 @@ document.querySelector('.fleet').addEventListener('click', (e) => {
   else if (b.id === 'token-done') { page.issued = null; page.note = ''; renderFleet(); }
 });
 
-route();
+if (live) live.bootstrap().finally(route);
+else route();

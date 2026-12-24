@@ -1,5 +1,7 @@
 # SentinelX Local Agent
 
+The dashboard reuses a saved CLI sign-in. For configurations created before session reuse, run `sentinelx login` once and reopen the dashboard. The refresh token stays in the ignored project directory and is handled by the localhost server.
+
 ## CLI quick start
 
 Install with `pipx install "git+https://github.com/annazka/SentinelX.git#subdirectory=agent"`. From the application's directory, run `sentinelx init`, or first use `sentinelx init --signup` for a new account. Enter the actual health endpoint and optionally an existing log file. Then run `sentinelx start` and, from another terminal in the same directory, `sentinelx dashboard`. The dashboard binds to localhost only. Use `sentinelx status` to check the target and backend.

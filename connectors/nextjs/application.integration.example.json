@@ -1,0 +1,14 @@
+{
+  "application_id": "00000000-0000-0000-0000-000000000000",
+  "base_url": "https://your-staging-app.vercel.app",
+  "actions": {
+    "open_circuit_breaker": {
+      "apply_path": "/api/sentinelx/apply",
+      "rollback_path": "/api/sentinelx/rollback",
+      "checks": [
+        {"name":"public_route_available","category":"functionality","path":"/","expected_status":200},
+        {"name":"upstream_route_blocked","category":"security","path":"/api/external","expected_status":503,"expected_json":{"error":"sentinelx_safeguard_active"}}
+      ]
+    }
+  }
+}
