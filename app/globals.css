@@ -57,12 +57,6 @@ main > .hero { position: relative; display: flex; flex-direction: column; justif
 .hero-copy { position: relative; margin: auto 0; padding: 40px 0; pointer-events: none; }
 .hero-copy a { pointer-events: auto; }
 .hero-copy > p { max-width: 45ch; margin: 28px 0 32px; font-size: 19px; line-height: 29px; color: #cfcfd4; }
-.cut { position: relative; align-self: start; }
-.cut > div { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 8px; }
-.cut button { min-height: 44px; padding: 0 16px; border: 0; background: var(--raised); cursor: pointer; transition: background-color .15s, color .15s; }
-.cut button:hover { background: #2d2d34; }
-.cut button[aria-pressed=true] { background: var(--red); color: var(--on-red); }
-.cut-status { min-height: 26px; color: var(--soft); }
 
 /* Light sections */
 .light { background: var(--paper); color: var(--ink); }

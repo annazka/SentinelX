@@ -1,36 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import AsciiX from "./ascii-x";
 
-const services = [["web", "Web server"], ["auth", "Login"], ["payments", "Payment API"], ["db", "Database"]];
+const services = ["web", "auth", "payments", "db"];
 
-// Break one service: its arm comes loose, then closes again.
+// A random arm comes loose, half closes, then heals. Never the same arm twice in a row.
 export default function Hero({ children }) {
   const [gaps, setGaps] = useState({});
-  const [status, setStatus] = useState("");
-  const timers = useRef([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  function cut(id, name) {
-    timers.current.forEach(clearTimeout);
-    setGaps({ [id]: 1 });
-    setStatus(`${name} is down.`);
-    timers.current = [
-      setTimeout(() => { setGaps({ [id]: 0.45 }); setStatus("Applying the safeguard."); }, 1700),
-      setTimeout(() => { setGaps({}); setStatus(`Checks passed. ${name} is back.`); }, 3200),
-    ];
-  }
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer, last;
+    const after = (ms, next) => { timer = setTimeout(next, ms); };
+    function cut() {
+      const others = services.filter((id) => id !== last);
+      last = others[Math.floor(Math.random() * others.length)];
+      setGaps({ [last]: 1 });
+      after(1700, () => {
+        setGaps({ [last]: 0.45 });
+        after(1200, () => { setGaps({}); after(1400, cut); });
+      });
+    }
+    after(2200, cut);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <section className="hero" aria-labelledby="headline">
       <AsciiX className="hero-x" gaps={gaps} />
       <div className="hero-copy">{children}</div>
-      <div className="cut" role="group" aria-labelledby="cut-label">
-        <p id="cut-label">Try breaking a service</p>
-        <div>{services.map(([id, name]) => <button type="button" key={id} aria-pressed={Boolean(gaps[id])} onClick={() => cut(id, name)}>{name}</button>)}</div>
-        <p className="cut-status" role="status">{status || "This is an illustration. No real application is affected."}</p>
-      </div>
     </section>
   );
 }
